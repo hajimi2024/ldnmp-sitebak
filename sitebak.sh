@@ -2,7 +2,7 @@
 
 set -Eeuo pipefail
 
-VERSION="0.7.69"
+VERSION="0.7.70"
 APP_NAME="LDNMP 单站备份恢复工具"
 
 WEB_ROOT="${SITEBAK_WEB_ROOT:-/home/web}"
@@ -695,13 +695,13 @@ render_main_menu() {
   menu_row_gap
   menu_item '7.  站点导入 📁'; printf '\n'
   menu_row_gap
-  main_menu_separator
+  wide_separator 15
   menu_row_gap
   menu_item '00. 更新脚本 ♻️'; printf '\n'
   menu_row_gap
-  main_menu_separator
+  wide_separator 15
   menu_item '0.  退出'; printf '\n'
-  main_menu_separator
+  wide_separator 8
   menu_row_gap
 }
 
