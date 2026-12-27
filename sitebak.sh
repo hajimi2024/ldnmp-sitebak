@@ -2,7 +2,7 @@
 
 set -Eeuo pipefail
 
-VERSION="0.7.56"
+VERSION="0.7.57"
 APP_NAME="LDNMP 单站备份恢复工具"
 
 WEB_ROOT="${SITEBAK_WEB_ROOT:-/home/web}"
@@ -613,7 +613,7 @@ menu_separator() {
 }
 
 wide_separator() {
-  printf '%s%s%s\n' "$CYAN" '---------------------------------------------------' "$RESET"
+  printf '%s%.*s%s\n' "$CYAN" "${1:-51}" '---------------------------------------------------' "$RESET"
 }
 
 menu_item() {
@@ -644,19 +644,22 @@ menu_title() {
   printf '%s    %s%s\n' "$BOLD" "$1" "$RESET"
 }
 
+section_separator() {
+  case "${1:-menu}" in
+    wide) wide_separator ;;
+    adaptive)
+      local columns
+      columns="$(terminal_columns)"
+      wide_separator "$((10#$columns - 1))"
+      ;;
+    *) menu_separator ;;
+  esac
+}
+
 render_return_section() {
-  local separator_style="${1:-menu}"
-  if [[ "$separator_style" == wide ]]; then
-    wide_separator
-  else
-    menu_separator
-  fi
+  section_separator "${1:-menu}"
   menu_item '0.  返回上一级'; printf '\n'
-  if [[ "$separator_style" == wide ]]; then
-    wide_separator
-  else
-    menu_separator
-  fi
+  section_separator "${1:-menu}"
 }
 
 render_main_menu() {
@@ -714,7 +717,7 @@ EOF
   else
     printf 'LDNMP\n%s----------------\n单站备份恢复工具\n----------------%s\n' "$BOLD" "$RESET"
   fi
-  printf '\n%s版本：%s%s%s\n' "$NUMBER" "$LIGHT_GREEN" "$VERSION" "$RESET"
+  printf '\n%s版本：%sv %s%s\n' "$NUMBER" "$LIGHT_GREEN" "$VERSION" "$RESET"
   printf '%s备份目录：%s%s%s\n' "$NUMBER" "$LIGHT_GREEN" "$BACKUP_DIR" "$RESET"
   printf '%s快照目录：%s%s%s  -  %s备注：%ssnapshot%s\n' "$NUMBER" "$LIGHT_GREEN" "$BACKUP_DIR" "$RESET" "$NUMBER" "$LIGHT_GREEN" "$RESET"
   printf '%s日志目录：%s%s%s\n' "$NUMBER" "$LIGHT_GREEN" "$MIGRATION_LOG_DIR" "$RESET"
@@ -1442,7 +1445,7 @@ list_backups_for_domain() {
 
 select_backup() {
   local domain="${1:-}"
-  local filter="${2:-backup}" action="${3:-恢复}" intro="${4:-}" choice number title
+  local filter="${2:-backup}" action="${3:-恢复}" mode="${4:-}" choice number title separator=menu
   case "$filter" in
     backup) title='普通备份' ;;
     snapshot|snapshots) title='快照' ;;
@@ -1453,16 +1456,24 @@ select_backup() {
 
   while true; do
     header >&2
-    if [[ -n "$intro" ]]; then
-      printf '%s%s%s\n' "$BOLD" "$intro" "$RESET" >&2
-      menu_separator >&2
-    fi
+    case "$mode" in
+      change-domain)
+        separator=adaptive
+        printf '适用于同服务器或跨服务器导入并更换域名\n\n' >&2
+        printf '%sTips：请提前创建 WordPress 空站点，无需完成安装向导。%s\n' "$YELLOW" "$RESET" >&2
+        section_separator "$separator" >&2
+        ;;
+      keep-domain)
+        printf '%s适用于跨服务器导入并保留域名%s\n' "$BOLD" "$RESET" >&2
+        menu_separator >&2
+        ;;
+    esac
     if [[ -n "$domain" ]]; then
       printf '%s%s 可用%s：%s\n' "$BOLD" "$domain" "$title" "$RESET" >&2
     else
       printf '%s可用%s：%s\n' "$BOLD" "$title" "$RESET" >&2
     fi
-    menu_separator >&2
+    section_separator "$separator" >&2
 
     if ((${#backups[@]} == 0)); then
       if [[ -n "$domain" && "$filter" == backup ]]; then
@@ -1472,7 +1483,7 @@ select_backup() {
       else
         warn "未找到${title}文件。" >&2
       fi
-      render_return_section >&2
+      render_return_section "$separator" >&2
       ui_prompt '请选择：' >&2
       ui_read choice 2 || return 1
       [[ "$choice" == "0" ]] && return 1
@@ -1480,7 +1491,7 @@ select_backup() {
     fi
 
     render_archive_list 2 yes "${backups[@]}"
-    render_return_section >&2
+    render_return_section "$separator" >&2
     ui_prompt "请选择要${action}的文件：" >&2
     ui_read choice 2 || return 1
 
@@ -3194,12 +3205,11 @@ migration_preflight() (
   umask 077
   local migration_start=0
   local mode="$1" archive target_domain target_dir target_wp_config target_wp_root target_scheme target_url target_sql admin_url public_ipv4
-  local tmp='' status=0 target_owner locked_identity archive_sha256 database_imported=no files_replaced=no backup_intro=''
+  local tmp='' status=0 target_owner locked_identity archive_sha256 database_imported=no files_replaced=no
   local target_db_user target_db_password target_db_host
   local KEJILION_CREATE_STARTED=no KEJILION_CREATE_FINISHED=no KEJILION_CREATE_FAILURE_REPORTED=no
   case "$mode" in
-    change-domain) backup_intro='适用于跨服务器导入并更换域名' ;;
-    keep-domain) backup_intro='适用于跨服务器导入并保留域名' ;;
+    change-domain|keep-domain) ;;
     *) err '未知迁移模式。'; return 1 ;;
   esac
 
@@ -3222,7 +3232,7 @@ migration_preflight() (
 
   migration_log INFO '开始站点导入：先执行安全预检和暂存，写入前自动复核通过后才写入目标数据库和 WordPress Root。'
   need_cmd tar gzip awk sed grep find cut realpath readlink dirname stat cp mv chmod mktemp hostname sha256sum sort id chown
-  archive="$(select_backup '' backup 迁移 "$backup_intro")" || {
+  archive="$(select_backup '' backup 迁移 "$mode")" || {
     migration_log INFO '用户取消了备份选择。'
     return 0
   }

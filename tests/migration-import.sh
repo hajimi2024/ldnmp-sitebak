@@ -196,7 +196,7 @@ pattern = re.compile(
 assert pattern.search(text), text
 PY
 ! grep -Fq '本阶段未修改 Nginx、SSL' "$fixture/change-output"
-grep -Fq '适用于跨服务器导入并更换域名' "$fixture/change-output"
+grep -Fq '适用于同服务器或跨服务器导入并更换域名' "$fixture/change-output"
 assert_progress_output "$fixture/change-output" yes
 [[ $(< "$fixture/finalize-call") == 'change-domain|old.example|new.example|http://new.example' ]]
 grep -Fq '正在检查备份包' "$fixture/change-output"
