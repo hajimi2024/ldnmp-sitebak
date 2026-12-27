@@ -59,7 +59,7 @@ source = sys.argv[1]
 script = r'''
 source "$1"
 MIGRATION_LOG_FILE=''
-COLUMNS=50
+COLUMNS=80
 migration_progress_begin '准备'
 migration_progress_set 60 '正在解压站点文件'
 migration_progress_end
@@ -80,7 +80,7 @@ ok '站点已成功导入'
 '''
 env = os.environ.copy()
 env.pop('NO_COLOR', None)
-env.update(TERM='xterm-256color', COLUMNS='50')
+env.update(TERM='xterm-256color', COLUMNS='80')
 master, slave = pty.openpty()
 process = subprocess.Popen(['bash', '-c', script, 'progress-color', source],
                            env=env, stdin=subprocess.DEVNULL, stdout=slave, stderr=slave)
@@ -104,7 +104,8 @@ assert '\x1b[0;90m' in output, output
 plain = re.sub(r'\x1b\[[0-9;]*[mK]', '', output).replace('\r', '')
 assert '60% 正在解压站点文件' in plain, plain
 stage_values = [int(value) for value in re.findall(r'([0-9]{1,3})% 阶段8/8', plain)]
-assert stage_values == [0, 10, 20, 30, 40, 50, 65, 75, 85, 92, 97, 100], stage_values
+assert '--% 阶段8/8' in plain, plain
+assert stage_values == [10, 20, 30, 40, 50, 65, 75, 85, 92, 97, 100], stage_values
 stage_lines = [line for line in plain.splitlines() if '阶段8/8' in line]
 assert len(stage_lines) == 1, stage_lines
 assert '100% 阶段8/8：站点配置与目标网址校验完成' in stage_lines[0], stage_lines

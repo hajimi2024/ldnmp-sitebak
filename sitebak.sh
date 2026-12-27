@@ -2,7 +2,7 @@
 
 set -Eeuo pipefail
 
-VERSION="0.7.55"
+VERSION="0.7.56"
 APP_NAME="LDNMP 单站备份恢复工具"
 
 WEB_ROOT="${SITEBAK_WEB_ROOT:-/home/web}"
@@ -31,6 +31,11 @@ MIGRATION_STAGE_INDEX=0
 MIGRATION_STAGE_PERCENT=0
 MIGRATION_STAGE_LINE_OPEN=no
 MIGRATION_STAGE_HISTORY=()
+MIGRATION_STAGE_SECONDS=()
+MIGRATION_TICK_PID=''
+MIGRATION_TICK_OWNER=''
+MIGRATION_SAMPLE_FILE=''
+MIGRATION_STAGE_START=0
 declare -a MIGRATION_DEFERRED_NOTICES=()
 DB_CLIENT_ANNOUNCED=''
 UI_PENDING_PROMPT=''
@@ -75,7 +80,8 @@ fi
 
 migration_progress_break_line() {
   if [[ "$MIGRATION_PROGRESS_LINE_OPEN" == yes ]]; then
-    printf '\n'
+    migration_tick_stop
+    printf '\r\033[2K'
     MIGRATION_PROGRESS_LINE_OPEN=no
   fi
 }
@@ -218,13 +224,102 @@ migration_log_finish() {
   migration_log INFO "迁移任务结束；退出状态=$status"
 }
 
-# 交互终端原地刷新；非交互输出保留可读的逐节点记录。
+# 只有迁移主进程负责启动/回收刷新器。子命令中的错误不能终止父进程的计时器。
+migration_tick_stop() {
+  if [[ -n "$MIGRATION_TICK_PID" && "$BASHPID" == "$MIGRATION_TICK_OWNER" ]]; then
+    exec {MIGRATION_TICK_FD}>&-
+    wait "$MIGRATION_TICK_PID" 2>/dev/null || :
+    MIGRATION_TICK_PID=''
+  fi
+}
+
+# 仅读取本次管道中 gzip 打开的 SQL 压缩文件偏移，不介入 SQL 数据流。
+# 读取完毕仍需等待下游命令成功；没有 procfs 时保留耗时提示。
+migration_sql_sample() {
+  local pid fd key pos rest
+  local -a children=()
+  local child_list="/proc/$MIGRATION_TICK_OWNER/task/$MIGRATION_TICK_OWNER/children"
+  if [[ -r "$child_list" ]]; then
+    read -ra children < "$child_list" || :
+  elif command -v ps >/dev/null; then
+    mapfile -t children < <(ps -o pid= --ppid "$MIGRATION_TICK_OWNER")
+  fi
+  for pid in "${children[@]}"; do
+    pid="${pid//[[:space:]]/}"
+    [[ "$pid" =~ ^[0-9]+$ ]] || continue
+    [[ "$(<"/proc/$pid/comm")" == gzip ]] || continue
+    for fd in /proc/"$pid"/fd/*; do
+      [[ "$fd" -ef "$MIGRATION_SAMPLE_FILE" ]] || continue
+      read -r key pos rest < "/proc/$pid/fdinfo/${fd##*/}" || continue
+      [[ "$key" == pos: && "$pos" =~ ^[0-9]+$ ]] || continue
+      local value=$((pos * 100 / size))
+      ((value < 100)) || value=99
+      if ((value > percent)); then percent=$value; fi
+      return 0
+    done
+  done
+}
+
+migration_tick_loop() {
+  local percent="$1" message="$2" size=0 frame=0 spin='|/-\'
+  trap - EXIT
+  if [[ -n "$MIGRATION_SAMPLE_FILE" ]]; then
+    size="$(stat -c %s -- "$MIGRATION_SAMPLE_FILE" 2>/dev/null || echo 0)"
+  fi
+  # 控制管道关闭即退出；仅超时触发刷新，无需 kill，也不留下 sleep 子进程。
+  while kill -0 "$MIGRATION_TICK_OWNER" 2>/dev/null; do
+    if IFS= read -r -t 1; then break; else (($? > 128)) || break; fi
+    if ((size > 0)); then
+      migration_sql_sample 2>/dev/null || :
+      if ((percent > 0)); then message="阶段${MIGRATION_STAGE_INDEX}/8：SQL 压缩包读取进度"; fi
+    fi
+    migration_progress_render "$percent" "$message" "${spin:frame:1}"
+    frame=$(((frame + 1) % 4))
+  done
+}
+
+# 交互终端只渲染一条物理行。动态文本限于脚本短语，文件名、域名等保留在日志中。
 migration_progress_render() {
-  local percent="$1" message="$2" columns bar_width completed pending done_part pending_part
+  local percent="$1" message="$2" spinner="${3:-}" columns bar_width completed pending done_part pending_part
+  local LC_CTYPE=C.UTF-8
+  local size_info='' suffix='' label width=0 i ch cost budget
   columns="$(terminal_columns)"
   bar_width=$((columns - 34))
   ((bar_width < 12)) && bar_width=12
   ((bar_width > 40)) && bar_width=40
+  printf -v label '%3d%%' "$percent"
+  if [[ -t 1 && ${TERM:-} != dumb ]]; then
+    { size_info="$(stty size <&3 2>/dev/null || :)"; } 3>&1
+    if [[ "$size_info" =~ [[:space:]]([1-9][0-9]{0,3})$ ]]; then columns="${BASH_REMATCH[1]}"; fi
+    if [[ "$message" == 阶段*/*：* ]]; then
+      local action="${message#*：}"
+      action="${action%%：*}"
+      action="${action%%，*}"
+      message="${message%%：*}：$action"
+      local elapsed="${4:-$((SECONDS - MIGRATION_STAGE_START))}"
+      suffix=" ${spinner:+$spinner }${elapsed}s"
+      if ((percent == 0)); then label=' --%'; fi
+    fi
+    # ASCII 占一列，中文按两列预算。预留最后一列，防止终端自动折行。
+    budget=$((columns - 9 - ${#suffix}))
+    bar_width=$((columns - 56))
+    ((bar_width >= 6)) || bar_width=6
+    ((bar_width <= 40)) || bar_width=40
+    ((bar_width <= budget)) || bar_width=$budget
+    for ((i=0; i<${#message}; i++)); do
+      ch="${message:i:1}"
+      cost=2
+      [[ "$ch" == [\ -~] ]] && cost=1
+      ((width + cost <= budget - bar_width)) || break
+      width=$((width + cost))
+    done
+    message="${message:0:i}"
+    if ((bar_width < 4)); then
+      printf '\r\033[2K%.*s' "$((columns - 1))" "$label"
+      MIGRATION_PROGRESS_LINE_OPEN=yes
+      return 0
+    fi
+  fi
   completed=$((percent * bar_width / 100))
   pending=$((bar_width - completed))
   printf -v done_part '%*s' "$completed" ''
@@ -232,7 +327,7 @@ migration_progress_render() {
   done_part="${done_part// />}"
   pending_part="${pending_part// /.}"
   if [[ -t 1 && ${TERM:-} != dumb ]]; then
-    printf '\r\033[2K[%s%s%s%s%s] %3d%% %s' "$GREEN" "$done_part" "$GRAY" "$pending_part" "$RESET" "$percent" "$message"
+    printf '\r\033[2K[%s%s%s%s%s] %s %s%s' "$GREEN" "$done_part" "$GRAY" "$pending_part" "$RESET" "$label" "$message" "$suffix"
     MIGRATION_PROGRESS_LINE_OPEN=yes
   else
     printf '[%s%s] %3d%% %s\n' "$done_part" "$pending_part" "$percent" "$message"
@@ -281,6 +376,11 @@ migration_progress_set() {
 }
 
 migration_progress_end() {
+  migration_tick_stop
+  if [[ "$MIGRATION_STAGE_ACTIVE" == yes && -t 1 && ${TERM:-} != dumb ]]; then
+    printf '\r\033[2K阶段%s/8 未完成  %ss\n' "$MIGRATION_STAGE_INDEX" "$((SECONDS - MIGRATION_STAGE_START))"
+    MIGRATION_PROGRESS_LINE_OPEN=no
+  fi
   if [[ "$MIGRATION_PROGRESS_LINE_OPEN" == yes ]]; then
     printf '\n'
   fi
@@ -295,25 +395,42 @@ migration_stage_begin() {
     return 1
   fi
   migration_progress_break_line
+  MIGRATION_STAGE_START=$SECONDS
   MIGRATION_STAGE_ACTIVE=yes
   MIGRATION_STAGE_INDEX=$((MIGRATION_STAGE_INDEX + 1))
   MIGRATION_STAGE_PERCENT=0
   MIGRATION_STAGE_LINE_OPEN=no
-  migration_progress_render 0 "阶段${MIGRATION_STAGE_INDEX}/8：$message"
+  migration_stage_status "$message"
   [[ -z "$MIGRATION_LOG_FILE" ]] || migration_log INFO "阶段${MIGRATION_STAGE_INDEX}/8 开始：$message"
 }
 
 migration_stage_status() {
   local message="$1"
   [[ "$MIGRATION_STAGE_ACTIVE" == yes ]] || { migration_progress "$message"; return; }
-  migration_progress_render "$MIGRATION_STAGE_PERCENT" "阶段${MIGRATION_STAGE_INDEX}/8：$message"
+  migration_tick_stop
+  local title="阶段${MIGRATION_STAGE_INDEX}/8：$message"
+  migration_progress_render "$MIGRATION_STAGE_PERCENT" "$title"
+  if [[ -t 1 && ${TERM:-} != dumb ]]; then
+    MIGRATION_TICK_OWNER=$BASHPID
+    MIGRATION_SAMPLE_FILE="${2:-}"
+    exec {MIGRATION_TICK_FD}> >(migration_tick_loop "$MIGRATION_STAGE_PERCENT" "$title")
+    MIGRATION_TICK_PID=$!
+  fi
+}
+
+migration_checkpoint() {
+  if [[ "$MIGRATION_STAGE_ACTIVE" == yes ]]; then
+    migration_progress_set "$1" "$2"
+  fi
 }
 
 migration_stage_complete() {
   local message="$1"
   [[ "$MIGRATION_STAGE_ACTIVE" == yes ]] || return 1
+  migration_tick_stop
   MIGRATION_STAGE_PERCENT=100
-  migration_progress_render 100 "阶段${MIGRATION_STAGE_INDEX}/8：$message"
+  MIGRATION_STAGE_SECONDS[MIGRATION_STAGE_INDEX]=$((SECONDS - MIGRATION_STAGE_START))
+  migration_progress_render 100 "阶段${MIGRATION_STAGE_INDEX}/8：$message" '' "${MIGRATION_STAGE_SECONDS[MIGRATION_STAGE_INDEX]}"
   if [[ -t 1 && ${TERM:-} != dumb ]]; then
     printf '\n'
   fi
@@ -331,7 +448,7 @@ migration_render_stage_history() {
   for entry in "${MIGRATION_STAGE_HISTORY[@]}"; do
     stage="${entry%%|*}"
     message="${entry#*|}"
-    migration_progress_render 100 "阶段${stage}/8：${message}"
+    migration_progress_render 100 "阶段${stage}/8：${message}" '' "${MIGRATION_STAGE_SECONDS[stage]:-0}"
     if [[ -t 1 && ${TERM:-} != dumb ]]; then
       printf '\n'
       MIGRATION_PROGRESS_LINE_OPEN=no
@@ -1530,7 +1647,7 @@ inspect_migration_archive() {
 
   migration_progress '正在检查并解压外层备份包，大文件可能需要数分钟，请耐心等待。'
   extract_safe_tar "$archive" "$package_dir" '外层备份包' no || return 1
-  migration_progress_set 25 '外层备份包检查与解压完成。'
+  migration_progress_set 25 '正在核验清单和数据库压缩包'
   manifest="$package_dir/manifest.json"
   [[ -f "$manifest" ]] || { err '备份包缺少 manifest.json。'; return 1; }
   [[ -f "$package_dir/files/site-files.tar.gz" ]] || { err '备份包缺少站点文件。'; return 1; }
@@ -1559,7 +1676,7 @@ inspect_migration_archive() {
   [[ -f "$package_dir/database/${db_name}.sql.gz" ]] || { err '备份包缺少清单指定的数据库文件。'; return 1; }
   gzip -t "$package_dir/database/${db_name}.sql.gz" || { err '数据库压缩文件校验失败。'; return 1; }
   MIGRATION_SOURCE_DB="$db_name"
-  migration_progress_set 50 '备份清单与数据库压缩文件检查完成。'
+  migration_progress_set 50 '正在核验备份组件'
 
   for component in nginx certs; do
     case "$component" in
@@ -1580,7 +1697,7 @@ inspect_migration_archive() {
 
   migration_progress '正在解压并检查站点文件，请耐心等待。'
   extract_safe_tar "$package_dir/files/site-files.tar.gz" "$source_site_dir" '站点文件包' yes || return 1
-  migration_progress_set 75 '站点文件包检查与解压完成。'
+  migration_progress_set 75 '正在核验源站配置与备份指纹'
   wp_config="$(find_wp_config "$source_site_dir")" || { err '备份包中无法唯一确定 WordPress Root。'; return 1; }
   validate_migration_wp_config "$wp_config" '源站 WordPress 配置' || return 1
   source_db_name="$(parse_migration_wp_define "$wp_config" DB_NAME)"
@@ -1645,7 +1762,8 @@ prepare_migration_stage() {
   local source_wp_root="$1" target_wp_config="$2" stage_root="$3" source_domain="$4" target_url="$5" key replacement_file staged_config source_prefix staged_prefix
   source_prefix="$(validate_wp_table_prefix "$source_wp_root/wp-config.php" '源站 WordPress 配置')" || return 1
   mkdir -p "$stage_root"
-  cp -a -- "$source_wp_root/." "$stage_root/"
+  cp -a -- "$source_wp_root/." "$stage_root/" || return 1
+  migration_checkpoint 50 '正在适配暂存配置'
   staged_config="$stage_root/wp-config.php"
   [[ -f "$staged_config" ]] || { err '暂存 WordPress Root 缺少 wp-config.php。'; return 1; }
   for key in DB_NAME DB_USER DB_PASSWORD DB_HOST; do
@@ -1656,6 +1774,7 @@ prepare_migration_stage() {
     rm -f -- "$replacement_file"
   done
   adapt_migration_url_constants "$staged_config" "$source_domain" "$target_url" || return 1
+  migration_checkpoint 75 '正在复核暂存配置'
   validate_migration_wp_config "$staged_config" '暂存 WordPress 配置' || return 1
   for key in DB_NAME DB_USER DB_PASSWORD DB_HOST; do
     if [[ "$(parse_migration_wp_define "$staged_config" "$key")" != "$(parse_migration_wp_define "$target_wp_config" "$key")" ]]; then
@@ -2274,11 +2393,11 @@ replace_migration_target_files() {
   [[ -d "$stage_root" && -d "$target_root" ]] || { err '暂存目录或目标 WordPress Root 不存在。'; return 1; }
   [[ "$owner" =~ ^[0-9]+:[0-9]+$ ]] || { err '目标 WordPress Root 属主不合法。'; return 1; }
   find "$target_root" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + || return 1
-  migration_stage_status '已清理目标 WordPress 路径，正在复制暂存文件'
+  migration_checkpoint 25 '正在复制暂存文件'
   cp -a -- "$stage_root/." "$target_root/" || return 1
-  migration_stage_status '目标 WordPress 文件复制完成，正在修正文件属主'
+  migration_checkpoint 50 '正在修正文件属主'
   find "$target_root" -mindepth 1 -exec chown -h "$owner" {} + || return 1
-  migration_stage_status '目标 WordPress 文件属主修正完成，正在进行导入后校验'
+  migration_checkpoint 75 '正在进行导入后校验'
 }
 
 wp_cli_docker() {
@@ -2353,10 +2472,12 @@ prepare_wp_cli_environment() {
     docker image inspect "$WPCLI_IMAGE" >/dev/null 2>&1 || { err '拉取后无法验证 WP-CLI 镜像摘要。'; return 1; }
     migration_progress 'WP-CLI 镜像已拉取并缓存。'
   fi
+  migration_checkpoint 33 '正在检查 WP-CLI 版本'
   wp_cli_actual="$(wp_cli_docker cli version)" || { err 'WP-CLI 一次性容器无法启动。'; return 1; }
   [[ "$wp_cli_actual" == 'WP-CLI 2.12.0' ]] || { err "WP-CLI 版本不符：$wp_cli_actual"; return 1; }
   php_version="$(wp_cli_docker --info | sed -n 's/^PHP version:[[:space:]]*//p' | head -n 1)" || return 1
   [[ -n "$php_version" ]] || { err '无法读取 WP-CLI 容器 PHP 版本。'; return 1; }
+  migration_checkpoint 66 '正在检查容器数据库连接'
   if ! wp_cli_database_probe >/dev/null 2>&1; then
     err 'WP-CLI 容器无法通过目标凭据连接目标数据库，尚未写入目标站点。'
     migration_log ERROR 'WP-CLI 容器目标数据库只读连接检查失败。'
@@ -2544,11 +2665,11 @@ finalize_wordpress_migration() {
     migration_progress "正在替换旧域名：$source_domain → $target_domain"
     revalidate_migration_target_scope "$target_domain" "$locked_identity" "$prefix" || return 1
     run_wp_search_replace "https://$source_domain" "$target_url" || return 1
-    migration_progress_set 30 'HTTPS 网址替换完成。'
+    migration_progress_set 30 '正在替换 HTTP 网址'
     run_wp_search_replace "http://$source_domain" "$target_url" || return 1
-    migration_progress_set 40 'HTTP 网址替换完成。'
+    migration_progress_set 40 '正在替换协议相对网址'
     run_wp_search_replace "//$source_domain" "//$target_domain" || return 1
-    migration_progress_set 50 '协议相对网址替换完成。'
+    migration_progress_set 50 '正在替换裸域名'
     escaped_source="$(printf '%s' "$source_domain" | sed 's/[][(){}.^$*+?|\\]/\\&/g')"
     bare_pattern="(?<![A-Za-z0-9.-])${escaped_source}(?![A-Za-z0-9.-])"
     run_wp_search_replace "$bare_pattern" "$target_domain" yes || return 1
@@ -2642,7 +2763,7 @@ finalize_wordpress_migration() {
     migration_log WARN 'Elementor 最终文件和数据清理未完成；核心导入校验仍已通过。'
     migration_defer_notice 'Elementor 最终缓存清理未完成，建议进入后台手动点击“清除文件和数据”。'
   fi
-  migration_progress_set 100 'WordPress 收尾与最终验证完成。'
+  if [[ "$MIGRATION_STAGE_ACTIVE" != yes ]]; then migration_progress_set 100 'WordPress 收尾与最终验证完成。'; fi
   migration_log INFO "WordPress 收尾完成；源域名=$source_domain；目标域名=$target_domain；目标网址=$target_url；数据库=$MIGRATION_TARGET_DB_NAME；表前缀=$prefix；GUID始终跳过"
 }
 
@@ -3065,6 +3186,7 @@ snapshots_menu() {
 
 migration_preflight() (
   umask 077
+  local migration_start=0
   local mode="$1" archive target_domain target_dir target_wp_config target_wp_root target_scheme target_url target_sql admin_url public_ipv4
   local tmp='' status=0 target_owner locked_identity archive_sha256 database_imported=no files_replaced=no backup_intro=''
   local target_db_user target_db_password target_db_host
@@ -3115,6 +3237,7 @@ migration_preflight() (
         return 0
       }
     fi
+    migration_start=$SECONDS
     migration_stage_begin '目标站点与空数据库验证'
     target_dir="$(site_path "$target_domain")"
     target_wp_config="$(find_wp_config "$target_dir")" || { err '无法唯一确定目标 WordPress Root。'; migration_log ERROR '目标 WordPress Root 不唯一。'; return 1; }
@@ -3124,16 +3247,17 @@ migration_preflight() (
     target_db_user="$DB_USER"
     target_db_password="$DB_PASSWORD"
     target_db_host="$DB_HOST"
-    migration_stage_status "正在检查目标数据库是否为空：$DB_NAME"
+    migration_checkpoint 50 "正在检查目标数据库是否为空：$DB_NAME"
     verify_empty_target_database || { migration_log ERROR "目标数据库空库检查失败；目标数据库=$DB_NAME"; return 1; }
     migration_empty_site_ok "$target_domain"
-    migration_log INFO "已验证目标站点为空站点；域名=$target_domain；数据库=$DB_NAME"
+    migration_log INFO "已验证目标站点为空站点；目标域名=$target_domain；数据库=$DB_NAME"
     migration_stage_complete '目标站点与空数据库验证完成'
   fi
 
   [[ -d "$MIGRATION_TMP_ROOT" ]] || { err "迁移临时目录根路径不存在：$MIGRATION_TMP_ROOT"; migration_log ERROR '迁移临时目录根路径不存在。'; return 1; }
   tmp="$(mktemp -d "$MIGRATION_TMP_ROOT/sitebak.migrate.XXXXXX")"
   chmod 0700 "$tmp"
+  if [[ "$mode" == keep-domain ]]; then migration_start=$SECONDS; fi
   migration_stage_begin '备份包检查与安全解压'
   migration_stage_status "正在检查备份包：${archive##*/}"
   if ! inspect_migration_archive "$archive" "$tmp/package" "$tmp/source-site"; then
@@ -3218,38 +3342,40 @@ migration_preflight() (
     return 1
   }
   migration_log INFO "暂存 WordPress 网址常量检查通过；目标网址=$target_url"
-  migration_stage_complete 'WordPress 文件暂存完成'
   [[ "$(parse_migration_wp_define "$tmp/staged-wordpress/wp-config.php" DB_NAME)" == "$DB_NAME" ]] || {
     err '暂存 WordPress 配置未正确使用目标数据库。'
     migration_log ERROR '暂存配置目标数据库复核失败。'
     return 1
   }
+  migration_stage_complete 'WordPress 文件暂存完成'
   target_sql="$tmp/package/database/${MIGRATION_SOURCE_DB}.sql.gz"
   migration_stage_begin 'SQL 安全检查'
-  migration_stage_status '正在检查待导入 SQL 的安全内容。'
+  migration_stage_status '正在扫描 SQL 压缩包' "$target_sql"
   validate_migration_sql_payload "$target_sql" || {
     migration_log ERROR 'SQL 安全检查失败。'
     migration_stage_status '待导入 SQL 安全检查失败。'
     return 1
   }
-  migration_stage_complete '待导入 SQL 安全检查完成'
+  migration_checkpoint 99 '正在复核目标身份'
   revalidate_migration_target_identity "$target_domain" "$locked_identity" "$MIGRATION_SOURCE_TABLE_PREFIX" || {
     migration_log ERROR '暂存完成后的目标身份重新验证失败。'
     return 1
   }
+  migration_stage_complete '待导入 SQL 安全检查完成'
   migration_stage_begin 'WP-CLI 环境检查'
   migration_stage_status '正在检查 WP-CLI 环境。'
   prepare_wp_cli_environment "$target_wp_root" || {
     migration_log ERROR 'WP-CLI 环境检查失败，尚未写入目标站点。'
     return 1
   }
-  migration_stage_complete 'WP-CLI 环境检查完成'
+  migration_checkpoint 90 '正在执行写入前复核'
 
   migration_log INFO "目标数据库连接与空库检查通过；目标数据库=$MIGRATION_TARGET_DB_NAME"
   migration_log INFO "目标预检通过；服务器=$MIGRATION_TARGET_SERVER；用户=$MIGRATION_TARGET_SERVER_USERNAME；目标域名=$target_domain；目标协议=$target_scheme；目标属主=$target_owner；数据库=$MIGRATION_TARGET_DB_NAME；目标身份=$locked_identity"
   final_migration_write_gate "$target_domain" "$locked_identity" "$MIGRATION_SOURCE_TABLE_PREFIX" "$archive" "$archive_sha256" || return 1
+  migration_stage_complete 'WP-CLI 环境检查完成'
   migration_stage_begin '数据库导入'
-  migration_stage_status "正在导入目标数据库：$MIGRATION_TARGET_DB_NAME"
+  migration_stage_status "正在导入目标数据库：$MIGRATION_TARGET_DB_NAME" "$target_sql"
   if ! gzip -dc -- "$target_sql" | run_mysql "$MIGRATION_TARGET_DB_NAME"; then
     migration_log ERROR "数据库导入失败；目标数据库=$MIGRATION_TARGET_DB_NAME；可能已写入部分数据。"
     err '数据库导入失败，目标数据库可能已部分写入；请重建空站点后再试。'
@@ -3257,6 +3383,7 @@ migration_preflight() (
   fi
   database_imported=yes
   migration_stage_complete "目标数据库导入完成：$MIGRATION_TARGET_DB_NAME"
+  migration_stage_begin '正在复核备份与目标文件范围'
 
   [[ "$(sha256sum "$archive" | awk '{print $1}')" == "$archive_sha256" ]] || { err '文件写入前备份文件发生变化，已停止导入。'; migration_log ERROR '文件写入前备份指纹变化。'; return 1; }
   revalidate_migration_target_scope "$target_domain" "$locked_identity" "$MIGRATION_SOURCE_TABLE_PREFIX" || {
@@ -3264,7 +3391,6 @@ migration_preflight() (
     err '目标范围发生变化，数据库已导入但未替换目标文件；请重建空站点后再试。'
     return 1
   }
-  migration_stage_begin 'WordPress 文件替换'
   migration_stage_status '正在替换目标 WordPress 路径'
   if ! replace_migration_target_files "$tmp/staged-wordpress" "$target_wp_root" "$target_owner"; then
     migration_log ERROR '目标 WordPress Root 替换失败；数据库已导入，文件可能部分写入。'
@@ -3282,6 +3408,7 @@ migration_preflight() (
     return 1
   }
   migration_stage_complete '目标 WordPress 路径导入完成'
+  migration_stage_begin '正在复核收尾目标身份'
   migration_log INFO "目标 WordPress 路径导入完成：$target_wp_root"
   prepare_db_client mysql || { migration_log ERROR '导入后数据库客户端重新检查失败。'; return 1; }
   target_scheme="$(detect_target_scheme "$target_domain")" || return 1
@@ -3291,7 +3418,6 @@ migration_preflight() (
   }
   locked_identity="$MIGRATION_TARGET_IDENTITY"
   MIGRATION_DEFERRED_NOTICES=()
-  migration_stage_begin 'WordPress 收尾与最终验证'
   migration_stage_status '正在执行 WordPress 收尾与最终验证。'
   finalize_wordpress_migration "$mode" "$MIGRATION_SOURCE_DOMAIN" "$target_domain" "$target_url" "$locked_identity" "$MIGRATION_SOURCE_TABLE_PREFIX" || {
     migration_log ERROR '文件和数据库已导入，但 WordPress 收尾失败；目标站点可能已部分写入。'
@@ -3301,6 +3427,7 @@ migration_preflight() (
   migration_stage_complete '站点配置与目标网址校验完成'
   migration_show_deferred_notices
   ok "✅ 站点 $target_domain 已成功导入。"
+  printf '源站域名：%s\n目标域名：%s\n总计耗时：%s 秒\n' "$MIGRATION_SOURCE_DOMAIN" "$target_domain" "$((SECONDS - migration_start))"
   ok "操作日志已保存：$MIGRATION_LOG_FILE"
   wide_separator
   printf '\n'

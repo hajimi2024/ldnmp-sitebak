@@ -184,6 +184,7 @@ import sys
 text = open(sys.argv[1], encoding='utf-8').read()
 pattern = re.compile(
     r'\[OK\] ✅ 站点 new\.example 已成功导入。\n'
+    r'源站域名：old\.example\n目标域名：new\.example\n总计耗时：[0-9]+ 秒\n'
     r'\[OK\] 操作日志已保存：[^\n]+\.log\n'
     r'---------------------------------------------------\n\n'
     r'WordPress 后台：http://new\.example/wp-admin\n\n'

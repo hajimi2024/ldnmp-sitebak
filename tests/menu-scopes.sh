@@ -54,7 +54,10 @@ mapfile -t choice < "$fixture/restore-choice"
 # Entering restore again must scan the site root afresh and handle a site with no backup.
 mkdir -p "$SITE_ROOT/no-backup.example"
 touch "$SITE_ROOT/no-backup.example/wp-config.php"
-restore_menu < <(printf '2\n0\n') > "$fixture/no-backup-restore" 2>&1
+# Creation timestamps can tie within a second. Use the actual menu order.
+choice_index="$(list_sites_by_creation_array | grep -nxF no-backup.example | cut -d: -f1)"
+[[ "$choice_index" == 1 || "$choice_index" == 2 ]]
+restore_menu < <(printf '%s\n0\n' "$choice_index") > "$fixture/no-backup-restore" 2>&1
 grep -Fq '当前域名无可用备份：no-backup.example' "$fixture/no-backup-restore"
 mapfile -t choice < "$fixture/restore-choice"
 [[ ${choice[0]} == "$normal" && -z ${choice[1]} ]]
