@@ -16,6 +16,13 @@ for cols in 32 58 80 120; do
     render_main_menu
   ) > "$fixture/main-$cols"
 done
+for cols in 32 80; do
+  (
+    get_public_ipv4() { :; }
+    COLUMNS="$cols"
+    migration_menu <<< '0'
+  ) > "$fixture/migration-$cols"
+done
 mkdir -p "$fixture/html/example.com" "$fixture/html/second.example" "$fixture/backups"
 touch "$fixture/html/example.com/wp-config.php" "$fixture/html/second.example/wp-config.php"
 (
@@ -120,12 +127,17 @@ assert ('-' * 56 + '\n\n请输入你的选择：') in read_plain('routing')
 assert_layout('migration-wide', [
     ('1.  导入并更换域名', '2.  导入并保留域名'),
 ], separator_count=0)
-migration = read_plain('migration-wide').splitlines()
-title_index = migration.index('    站点导入')
-assert migration[title_index + 1] == '-' * 51, migration
-third_index = migration.index('3.  查看最近一次操作日志')
-assert migration[third_index - 1] == '', migration
-assert migration[third_index + 1:third_index + 5] == ['', '-' * 51, '0.  返回上一级', '-' * 51], migration
+for cols in (32, 80):
+    rule = '-' * min(cols - 1, 51)
+    choices = ['1.  导入并更换域名', '2.  导入并保留域名']
+    if cols == 80:
+        choices = [(' ' * 22).join(choices)]
+    page = read_plain(f'migration-{cols}').split('GitHub：')[-1].splitlines()
+    assert page[2:] == [
+        rule, '', '    站点导入', '', rule, '', *choices, '',
+        '3.  查看最近一次操作日志', '', rule, '', '0.  返回上一级', '',
+        rule, '请输入你的选择：',
+    ], page
 
 narrow = read_plain('main-narrow')
 assert '1.  列出 WordPress 站点\n2.  备份单个站点' in narrow

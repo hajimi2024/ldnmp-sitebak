@@ -2,7 +2,7 @@
 
 set -Eeuo pipefail
 
-VERSION="0.7.67"
+VERSION="0.7.68"
 APP_NAME="LDNMP 单站备份恢复工具"
 
 WEB_ROOT="${SITEBAK_WEB_ROOT:-/home/web}"
@@ -712,12 +712,20 @@ render_snapshot_menu() {
 }
 
 render_migration_menu() {
+  menu_row_gap
   menu_title '站点导入'
+  menu_row_gap
   section_separator adaptive
+  menu_row_gap
   menu_pair '1.  导入并更换域名' '2.  导入并保留域名' 18
   menu_row_gap
   menu_item '3.  查看最近一次操作日志'; printf '\n'
-  render_return_section adaptive
+  menu_row_gap
+  section_separator adaptive
+  menu_row_gap
+  menu_item '0.  返回上一级'; printf '\n'
+  menu_row_gap
+  section_separator adaptive
 }
 
 header() {
