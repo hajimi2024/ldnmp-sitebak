@@ -2,7 +2,7 @@
 
 set -Eeuo pipefail
 
-VERSION="0.7.68"
+VERSION="0.7.69"
 APP_NAME="LDNMP 单站备份恢复工具"
 
 WEB_ROOT="${SITEBAK_WEB_ROOT:-/home/web}"
@@ -667,8 +667,11 @@ section_separator() {
 render_return_section() {
   menu_row_gap
   section_separator "${1:-menu}"
+  menu_row_gap
   menu_item '0.  返回上一级'; printf '\n'
-  section_separator "${1:-menu}"
+  menu_row_gap
+  # 编号与空格占 4 格，5 个汉字占 10 格。
+  wide_separator 14
 }
 
 main_menu_separator() {
@@ -720,12 +723,7 @@ render_migration_menu() {
   menu_pair '1.  导入并更换域名' '2.  导入并保留域名' 18
   menu_row_gap
   menu_item '3.  查看最近一次操作日志'; printf '\n'
-  menu_row_gap
-  section_separator adaptive
-  menu_row_gap
-  menu_item '0.  返回上一级'; printf '\n'
-  menu_row_gap
-  section_separator adaptive
+  render_return_section adaptive
 }
 
 header() {
@@ -2158,7 +2156,6 @@ confirm_keep_domain_dns() {
   printf '%s请将 %s< %s >%s 的 DNS 解析到当前服务器。%s\n\n' "$BOLD" "$CONFIRM_GREEN" "$domain" "$BOLD" "$RESET"
   printf '%s当前服务器：%s%s%s  %sIPv4：%s%s%s\n' "$NUMBER" "$PURPLE" "$server_label" "$RESET" "$NUMBER" "$PURPLE" "$public_ipv4" "$RESET"
   render_return_section adaptive
-  menu_row_gap
   ui_highlight_prompt '确认解析已完成，继续导入 【 yes 】： ' '【 yes 】'
   ui_read confirmation || return "$DNS_MENU_CANCEL"
   case "$confirmation" in

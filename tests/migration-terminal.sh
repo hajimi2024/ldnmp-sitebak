@@ -97,6 +97,10 @@ for mode, domain in [('change-domain', 'new.example'), ('keep-domain', 'old.exam
             assert re.search(fr'100% 阶段{n}/8.* \d+s$', rows[i]), final
         assert f'WordPress 前台：http://{domain}\nWordPress 后台：http://{domain}/wp-admin\n' in final, final
         rules = [line for line in re.findall(r'^-+$', final, re.M) if len(line) != 38]  # banner
-        assert len(rules) >= 5 and set(rules) == {'-' * min(51, width - 1)}, final
+        long_rule = '-' * min(51, width - 1)
+        assert rules.count(long_rule) >= 3 and rules[-1] == '-' * 14, final
+        assert rules.count('-' * 14) == final.count('0.  返回上一级'), final
+        assert set(rules) == {long_rule, '-' * 14}, final
+        assert final.count(long_rule + '\n\n0.  返回上一级\n\n' + '-' * 14 + '\n') == rules.count('-' * 14), final
 print('PASS: PTY widths, eight final rows, heartbeat, warning and failure cleanup')
 PY

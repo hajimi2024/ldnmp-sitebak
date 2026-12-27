@@ -96,14 +96,14 @@ for intro, tip in [
     assert colored.count('\n' + intro + '\n\n\x1b[0;33m' + tip + '\x1b[0m\n') == 3
     for page, width in zip(plain.split(intro)[1:], (39, 51, 51)):
         menu = page.split('请选择要迁移的文件：')[0]
-        assert re.findall(r'^-+$', menu, re.M) == ['-' * width] * 4, menu
+        assert re.findall(r'^-+$', menu, re.M) == ['-' * width] * 3 + ['-' * 14], menu
 for number in ('0', '1', '2', '3', '4', '5', '6', '7', '00'):
     assert f'\x1b[1;33m{number}.\x1b[0;96m' in colored
 for label in ['版本：', '备份目录：', '快照目录：', '日志目录：', '备注：']:
     assert '\x1b[1;33m' + label + '\x1b[0;92m' in colored
 assert '\x1b[1;33m当前服务器：\x1b[1;35m' in colored
-assert '版本：v 0.7.68\n' in plain
-for value in ['v 0.7.68', fixture + '/backups', '/home/sitebak-logs', 'snapshot']:
+assert '版本：v 0.7.69\n' in plain
+for value in ['v 0.7.69', fixture + '/backups', '/home/sitebak-logs', 'snapshot']:
     assert '\x1b[0;92m' + value + '\x1b[0m' in colored
 assert '\x1b[0;92m' + fixture + '/html' + '\x1b[0m' not in colored
 assert '\x1b[1;35m@' in colored

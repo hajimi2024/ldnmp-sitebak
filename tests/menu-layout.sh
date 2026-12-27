@@ -84,7 +84,7 @@ def read_plain(name):
 def width(text):
     return sum(2 if unicodedata.east_asian_width(c) in 'WF' else 1 for c in text)
 
-def assert_layout(name, pairs, separator_count=3):
+def assert_layout(name, pairs, separator_count=2):
     lines = read_plain(name).splitlines()
     assert lines.count('-' * 24) == separator_count, lines
     for index, (left, right) in enumerate(pairs):
@@ -136,7 +136,7 @@ for cols in (32, 80):
     assert page[2:] == [
         rule, '', '    站点导入', '', rule, '', *choices, '',
         '3.  查看最近一次操作日志', '', rule, '', '0.  返回上一级', '',
-        rule, '请输入你的选择：',
+        '-' * width('0.  返回上一级'), '请输入你的选择：',
     ], page
 
 narrow = read_plain('main-narrow')
@@ -163,9 +163,9 @@ for name, title, body in [
     body_index = lines.index(body)
     assert lines[body_index + 1] == '', lines
     assert lines[body_index + 2] == '2. second.example', lines
-    assert lines[body_index + 3:body_index + 7] == [
+    assert lines[body_index + 3:body_index + 9] == [
         '',
-        '-' * size, '0.  返回上一级', '-' * size], lines
+        '-' * size, '', '0.  返回上一级', '', '-' * 14], lines
 
 restore_lines = read_plain('restore-domain-selection').splitlines()
 intro_index = restore_lines.index('适用于在当前服务器恢复已有站点的普通备份。')
@@ -177,11 +177,11 @@ assert title_index == intro_index + 3, restore_lines
 
 backup_selection = read_plain('backup-selection')
 assert ('example.com 可用普通备份：\n' + '-' * 24 + '\n' in backup_selection), backup_selection
-assert ('\n' + '-' * 24 + '\n0.  返回上一级\n' + '-' * 24 + '\n请选择：' in backup_selection), backup_selection
+assert ('\n' + '-' * 24 + '\n\n0.  返回上一级\n\n' + '-' * 14 + '\n请选择：' in backup_selection), backup_selection
 return_menu = read_plain('return-menu')
-assert ('\n' + '-' * 24 + '\n0.  返回上一级\n' + '-' * 24 + '\n请输入：') in return_menu, return_menu
+assert ('\n' + '-' * 24 + '\n\n0.  返回上一级\n\n' + '-' * 14 + '\n请输入：') in return_menu, return_menu
 return_menu_wide = read_plain('return-menu-wide')
-assert ('\n' + '-' * 51 + '\n0.  返回上一级\n' + '-' * 51 + '\n请输入：') in return_menu_wide, return_menu_wide
+assert ('\n' + '-' * 51 + '\n\n0.  返回上一级\n\n' + '-' * 14 + '\n请输入：') in return_menu_wide, return_menu_wide
 PY
 
 printf 'PASS: fixed menu order, action routing, two-column layout and narrow-terminal fallback\n'
