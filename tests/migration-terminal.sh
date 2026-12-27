@@ -4,13 +4,13 @@ cd "$(dirname "$0")/.."
 python3 - <<'PY'
 import fcntl, os, pty, re, select, struct, subprocess, termios, time, unicodedata
 
-def run(script, width):
+def run(script, width, locale='C.UTF-8'):
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 30, width, 0, 0))
     # Deliberately stale COLUMNS. The actual PTY width takes priority.
     proc = subprocess.Popen(['bash', '-c', 'source ./sitebak.sh; ' + script],
                             stdin=subprocess.DEVNULL, stdout=slave, stderr=slave,
-                            env=dict(os.environ, TERM='xterm', COLUMNS='160'))
+                            env=dict(os.environ, TERM='xterm', LC_ALL=locale, COLUMNS='160'))
     os.close(slave)
     data = bytearray()
     deadline = time.monotonic() + 15
@@ -74,7 +74,17 @@ err 测试错误
 migration_progress_end
 [[ -z "$MIGRATION_TICK_PID" ]]
 ''', 80)
-assert re.search(r'等待 \| \d+s', raw) and re.search(r'等待 / \d+s', raw), raw
+dots = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
+frames = re.findall(r'等待 ([' + dots + r']) (\d+)s', raw)
+assert ''.join(c for c, t in frames).startswith(dots + dots[0]), raw
+assert len(set(t for c, t in frames)) >= 2, frames
+assert not set(dots).intersection(screen), screen
 assert '测试错误' in screen and '阶段1/8 未完成' in screen and '100%' not in raw, screen
+for locale, cycle in [('C', '|/-\\'), ('C.UTF-8', dots)]:
+    raw, screen = run('migration_stage_begin 检查; sleep 1.6; migration_stage_complete 完成', 50, locale)
+    animation = ''.join(re.findall(r'检查 (.) \d+s', raw))
+    assert animation.startswith(cycle), (locale, raw)
+    assert re.search(r'100% 阶段1/8：完成 \d+s', screen), screen
+    assert not set(dots).intersection(screen), screen
 print('PASS: PTY widths, eight final rows, heartbeat, warning and failure cleanup')
 PY

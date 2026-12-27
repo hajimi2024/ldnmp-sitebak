@@ -261,27 +261,33 @@ migration_sql_sample() {
 }
 
 migration_tick_loop() {
-  local percent="$1" message="$2" size=0 frame=0 spin='|/-\'
+  local percent="$1" message="$2" size=0 frame=0 spin='⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
+  local encoding="${LC_ALL:-${LC_CTYPE:-${LANG:-C}}}" last_sample=$SECONDS
+  if [[ ! $encoding =~ [Uu][Tt][Ff]-?8 || ${#spin} != 10 ]]; then
+    spin='|/-\'
+  fi
   trap - EXIT
   if [[ -n "$MIGRATION_SAMPLE_FILE" ]]; then
     size="$(stat -c %s -- "$MIGRATION_SAMPLE_FILE" 2>/dev/null || echo 0)"
   fi
   # 控制管道关闭即退出；仅超时触发刷新，无需 kill，也不留下 sleep 子进程。
   while kill -0 "$MIGRATION_TICK_OWNER" 2>/dev/null; do
-    if IFS= read -r -t 1; then break; else (($? > 128)) || break; fi
-    if ((size > 0)); then
+    if IFS= read -r -t 0.1; then break; else (($? > 128)) || break; fi
+    # 动画每 100 ms 刷新，SQL 读取量仍按秒采样。
+    if ((size > 0 && SECONDS > last_sample)); then
+      last_sample=$SECONDS
       migration_sql_sample 2>/dev/null || :
       if ((percent > 0)); then message="阶段${MIGRATION_STAGE_INDEX}/8：SQL 压缩包读取进度"; fi
     fi
     migration_progress_render "$percent" "$message" "${spin:frame:1}"
-    frame=$(((frame + 1) % 4))
+    frame=$(((frame + 1) % ${#spin}))
   done
 }
 
 # 交互终端只渲染一条物理行。动态文本限于脚本短语，文件名、域名等保留在日志中。
 migration_progress_render() {
   local percent="$1" message="$2" spinner="${3:-}" columns bar_width completed pending done_part pending_part
-  local LC_CTYPE=C.UTF-8
+  local LC_ALL=C.UTF-8
   local size_info='' suffix='' label width=0 i ch cost budget
   columns="$(terminal_columns)"
   bar_width=$((columns - 34))
