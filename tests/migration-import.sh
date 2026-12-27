@@ -17,7 +17,7 @@ wpcli_status=0
 wpcli_preflight_done=no
 fixture_server_identity='target-vps / machine:0123456789abcdef'
 
-clear_screen() { :; }
+if [[ ${1:-} != --pty ]]; then clear_screen() { :; }; fi
 need_root() { :; }
 date() {
   case "${1:-}" in
@@ -156,6 +156,67 @@ write_target_cert() {
   : > "${CERT_DIRS[0]}/${domain}_cert.pem"
 }
 
+prepare_mock_k() {
+mock_k="$fixture/mock-k"
+cat > "$mock_k" <<'MOCKK'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+[[ "${KJ_WEB_NONINTERACTIVE:-}" == 1 && "$1" == wp && "$2" == auto.example ]]
+printf '%s|%s|%s\n' "${KJ_WEB_NONINTERACTIVE:-}" "$1" "$2" > "$AUTO_CALL_FILE"
+printf 'KPANEL_PROGRESS 10 正在校验 WordPress 域名与现有站点\n'
+printf 'DB_PASSWORD=must-not-enter-migration-log\n'
+printf 'KPANEL_PROGRESS 35 正在签发并配置站点证书\n'
+printf 'KPANEL_PROGRESS 75 正在获取并配置 WordPress 源码\n'
+mkdir -p "$AUTO_SITE_ROOT/$2/wordpress" "$AUTO_NGINX_ROOT" "$AUTO_CERT_ROOT"
+cat > "$AUTO_SITE_ROOT/$2/wordpress/wp-config.php" <<EOF
+<?php
+define('DB_NAME', 'auto_example');
+define('DB_USER', 'target_user');
+define('DB_PASSWORD', 'target_password');
+define('DB_HOST', 'mysql');
+\$table_prefix = 'target_';
+EOF
+printf 'blank target\n' > "$AUTO_SITE_ROOT/$2/wordpress/index.php"
+printf 'server { listen 80; server_name %s; }\n' "$2" > "$AUTO_NGINX_ROOT/$2.conf"
+: > "$AUTO_CERT_ROOT/${2}_cert.pem"
+printf 'KPANEL_PROGRESS 100 kejilion.sh 原生建站产物已完成\n'
+MOCKK
+chmod 0755 "$mock_k"
+AUTO_CALL_FILE="$fixture/auto-k-call"
+AUTO_SITE_ROOT="$SITE_ROOT"
+AUTO_NGINX_ROOT="${NGINX_CONF_DIRS[0]}"
+AUTO_CERT_ROOT="${CERT_DIRS[0]}"
+export AUTO_CALL_FILE AUTO_SITE_ROOT AUTO_NGINX_ROOT AUTO_CERT_ROOT
+resolve_kejilion_command() { printf '%s' "$mock_k"; }
+kejilion_database_exists() { return 1; }
+}
+
+# Exercise the actual interactive import paths with isolated sites and mocked services.
+if [[ ${1:-} == --pty ]]; then
+  start_case terminal
+  if [[ $2 == keep-auto ]]; then
+    create_source_backup auto.example nested auto_source_db
+    prepare_mock_k
+    run_menu_action migration_preflight keep-domain <<< $'1\nyes\n0'
+    exit
+  fi
+  create_source_backup old.example nested source_db
+  case "$2" in
+    change-domain)
+      create_target_site new.example nested target_db
+      write_target_nginx new.example
+      input=$'1\nnew.example\n0' ;;
+    keep-domain)
+      create_target_site old.example nested target_db
+      write_target_nginx old.example
+      write_target_cert old.example
+      input=$'1\nyes\n0' ;;
+    *) exit 2 ;;
+  esac
+  run_menu_action migration_preflight "$2" <<< "$input"
+  exit
+fi
+
 # Change-domain import writes only the selected target Root and target database.
 start_case change-success
 create_source_backup old.example direct source_db yes
@@ -171,7 +232,7 @@ if ! migration_preflight change-domain < <(printf '%s\n' 1 1 new.example) > "$fi
   cat "$fixture/change-output" >&2
   exit 1
 fi
-return_to_menu wide < <(printf '0\n') >> "$fixture/change-output"
+return_to_menu adaptive < <(printf '0\n') >> "$fixture/change-output"
 grep -Fq '✅ 站点 new.example 已成功导入。' "$fixture/change-output"
 ! grep -Fq '目标网址：' "$fixture/change-output"
 grep -Fq '✅ 已验证目标站点 < new.example > 为空站点，允许继续导入。' "$fixture/change-output"
@@ -187,8 +248,8 @@ pattern = re.compile(
     r'源站域名：old\.example\n目标域名：new\.example\n总计耗时：[0-9]+ 秒\n'
     r'\[OK\] 操作日志已保存：[^\n]+\.log\n'
     r'---------------------------------------------------\n\n'
+    r'WordPress 前台：http://new\.example\n'
     r'WordPress 后台：http://new\.example/wp-admin\n\n'
-    r'WordPress 前台：http://new\.example\n\n'
     r'---------------------------------------------------\n'
     r'0\.  返回上一级\n'
     r'---------------------------------------------------\n'
@@ -252,6 +313,8 @@ grep -Fq '请将 < same.example > 的 DNS 解析到当前服务器' "$fixture/ke
 grep -Fq '✅ 目标站点 DNS 已解析到当前服务器。' "$fixture/keep-output"
 grep -Fq 'IPv4：203.0.113.10' "$fixture/keep-output"
 grep -Fq '适用于跨服务器导入并保留域名' "$fixture/keep-output"
+assert_progress_output "$fixture/keep-output" yes
+grep -A1 -Fx 'WordPress 前台：http://same.example' "$fixture/keep-output" | grep -Fxq 'WordPress 后台：http://same.example/wp-admin'
 keep_log="$(find "$MIGRATION_LOG_DIR" -type f -name '*_import-keep_*.log' -print -quit)"
 [[ -f "$keep_log" ]]
 grep -Fq '操作类型：8.2 导入并保留域名' "$keep_log"
@@ -263,38 +326,7 @@ grep -Fq '操作类型：8.2 导入并保留域名' "$keep_log"
 # Keep-domain can create the same-domain empty site through the verified k entrypoint.
 start_case keep-auto-success
 create_source_backup auto.example nested auto_source_db
-mock_k="$fixture/mock-k"
-cat > "$mock_k" <<'MOCKK'
-#!/usr/bin/env bash
-set -Eeuo pipefail
-[[ "${KJ_WEB_NONINTERACTIVE:-}" == 1 && "$1" == wp && "$2" == auto.example ]]
-printf '%s|%s|%s\n' "${KJ_WEB_NONINTERACTIVE:-}" "$1" "$2" > "$AUTO_CALL_FILE"
-printf 'KPANEL_PROGRESS 10 正在校验 WordPress 域名与现有站点\n'
-printf 'DB_PASSWORD=must-not-enter-migration-log\n'
-printf 'KPANEL_PROGRESS 35 正在签发并配置站点证书\n'
-printf 'KPANEL_PROGRESS 75 正在获取并配置 WordPress 源码\n'
-mkdir -p "$AUTO_SITE_ROOT/$2/wordpress" "$AUTO_NGINX_ROOT" "$AUTO_CERT_ROOT"
-cat > "$AUTO_SITE_ROOT/$2/wordpress/wp-config.php" <<EOF
-<?php
-define('DB_NAME', 'auto_example');
-define('DB_USER', 'target_user');
-define('DB_PASSWORD', 'target_password');
-define('DB_HOST', 'mysql');
-\$table_prefix = 'target_';
-EOF
-printf 'blank target\n' > "$AUTO_SITE_ROOT/$2/wordpress/index.php"
-printf 'server { listen 80; server_name %s; }\n' "$2" > "$AUTO_NGINX_ROOT/$2.conf"
-: > "$AUTO_CERT_ROOT/${2}_cert.pem"
-printf 'KPANEL_PROGRESS 100 kejilion.sh 原生建站产物已完成\n'
-MOCKK
-chmod 0755 "$mock_k"
-AUTO_CALL_FILE="$fixture/auto-k-call"
-AUTO_SITE_ROOT="$SITE_ROOT"
-AUTO_NGINX_ROOT="${NGINX_CONF_DIRS[0]}"
-AUTO_CERT_ROOT="${CERT_DIRS[0]}"
-export AUTO_CALL_FILE AUTO_SITE_ROOT AUTO_NGINX_ROOT AUTO_CERT_ROOT
-resolve_kejilion_command() { printf '%s' "$mock_k"; }
-kejilion_database_exists() { return 1; }
+prepare_mock_k
 if ! migration_preflight keep-domain < <(printf '%s\n' 1 yes) > "$fixture/keep-auto-output" 2>&1; then
   cat "$fixture/keep-auto-output" >&2
   exit 1
@@ -302,6 +334,7 @@ fi
 [[ $(< "$AUTO_CALL_FILE") == '1|wp|auto.example' ]]
 declare -f run_kejilion_wordpress_create | grep -Fq 'KJ_WEB_NONINTERACTIVE=1 "$command_path" wp "$domain"'
 ! declare -f run_kejilion_wordpress_create | grep -Eq '(^|[[:space:]])eval([[:space:]]|$)'
+assert_progress_output "$fixture/keep-auto-output" yes
 grep -Fq '0% 阶段2/8：正在创建同域名 WordPress 站点' "$fixture/keep-auto-output"
 ! grep -Fq 'KPANEL_PROGRESS' "$fixture/keep-auto-output"
 grep -Fq '90% 阶段2/8：同域名 WordPress 站点创建完成，正在核验' "$fixture/keep-auto-output"

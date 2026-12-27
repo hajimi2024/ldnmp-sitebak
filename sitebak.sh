@@ -2,7 +2,7 @@
 
 set -Eeuo pipefail
 
-VERSION="0.7.59"
+VERSION="0.7.60"
 APP_NAME="LDNMP 单站备份恢复工具"
 
 WEB_ROOT="${SITEBAK_WEB_ROOT:-/home/web}"
@@ -691,11 +691,11 @@ render_snapshot_menu() {
 
 render_migration_menu() {
   menu_title '站点导入'
-  wide_separator
+  section_separator adaptive
   menu_pair '1.  导入并更换域名' '2.  导入并保留域名' 18
   menu_row_gap
   menu_item '3.  查看最近一次操作日志'; printf '\n'
-  render_return_section
+  render_return_section adaptive
 }
 
 header() {
@@ -727,7 +727,7 @@ EOF
     printf '%s当前服务器：%s%s%s\n' "$NUMBER" "$PURPLE" "$(get_current_server_label)" "$RESET"
   fi
   printf '%sGitHub：%s%s%s%s%s%s\n\n' "$NUMBER" "$BLUE" "$NO_UNDERLINE" "$LINK_OPEN" "$PROJECT_URL" "$LINK_CLOSE" "$RESET"
-  wide_separator
+  section_separator adaptive
 }
 
 valid_domain() {
@@ -972,7 +972,7 @@ select_existing_domain() {
     mapfile -t sites < <(list_empty_sites_array)
     header >&2
     printf '%s%s：%s\n' "$BOLD" "$title" "$RESET" >&2
-    menu_separator >&2
+    section_separator adaptive >&2
     if ((${#sites[@]} == 0)); then
       warn "未在 $SITE_ROOT 下找到可用的空 WordPress 目标站点。" >&2
     else
@@ -982,7 +982,7 @@ select_existing_domain() {
         ((i + 1 < ${#sites[@]})) && printf '\n' >&2
       done
     fi
-    render_return_section >&2
+    render_return_section adaptive >&2
 
     ui_green_input_prompt '请输入目标站点编号或域名：' >&2
     ui_read choice 2 || return 1
@@ -2100,21 +2100,16 @@ confirm_keep_domain_dns() {
     header
   else
     migration_prepare_confirmation_layout
-    wide_separator
+    section_separator adaptive
   fi
   printf '%s请将 %s< %s >%s 的 DNS 解析到当前服务器。%s\n\n' "$BOLD" "$CONFIRM_GREEN" "$domain" "$BOLD" "$RESET"
   printf '%s当前服务器：%s%s%s  %sIPv4：%s%s%s\n\n' "$NUMBER" "$PURPLE" "$server_label" "$RESET" "$NUMBER" "$PURPLE" "$public_ipv4" "$RESET"
-  wide_separator
+  section_separator adaptive
   while true; do
     ui_confirm_prompt '若 DNS 解析完成，请输入 yes：'
     ui_read confirmation || return 1
     case "$confirmation" in
-      yes)
-        if (( MIGRATION_STAGE_INDEX > 0 )) && [[ -t 1 && ${TERM:-} != dumb ]]; then
-          migration_render_stage_history
-        fi
-        return 0
-        ;;
+      yes) return 0 ;;
       '') warn '已取消本次导入。'; return 1 ;;
       0) warn '已返回上一级。'; return 1 ;;
       *) warn '输入错误，请输入完整小写 yes；直接回车取消，或输入 0 返回上一级。' ;;
@@ -3084,7 +3079,7 @@ run_menu_action() {
     err "操作未完成（退出码：$status），请查看上方错误信息。"
   fi
   if [[ "${1:-}" == migration_preflight ]]; then
-    return_to_menu wide
+    return_to_menu adaptive
   else
     return_to_menu
   fi
@@ -3337,6 +3332,10 @@ migration_preflight() (
     }
     ok '✅ 目标站点 DNS 已解析到当前服务器。'
     migration_log INFO "用户确认 DNS 已完成；域名=$target_domain；IPv4=$public_ipv4"
+    # DNS 确认清屏后恢复已完成的第一阶段，再开始第二阶段。
+    if [[ -t 1 && ${TERM:-} != dumb ]]; then
+      migration_render_stage_history
+    fi
     migration_stage_begin '同域名目标站点创建与空数据库验证'
     ensure_keep_domain_target "$target_domain" "$tmp/kejilion-create.log" || {
       migration_log ERROR '同域名目标站点创建或资源冲突检查失败。'
@@ -3350,9 +3349,14 @@ migration_preflight() (
     target_db_user="$DB_USER"
     target_db_password="$DB_PASSWORD"
     target_db_host="$DB_HOST"
-    migration_stage_status "正在检查同域名目标数据库是否为空：$DB_NAME"
+    if (( MIGRATION_STAGE_PERCENT < 50 )); then
+      migration_checkpoint 50 "正在检查同域名目标数据库是否为空：$DB_NAME"
+    else
+      migration_stage_status "正在检查同域名目标数据库是否为空：$DB_NAME"
+    fi
     wait_for_empty_target_database || { migration_log ERROR "建站后目标数据库空库检查失败；目标数据库=$DB_NAME"; return 1; }
-    migration_empty_site_ok "$target_domain"
+    # 交互终端直接由第二阶段完成行报告验证结果，避免在进度行间插入消息。
+    if [[ ! -t 1 || ${TERM:-} == dumb ]]; then migration_empty_site_ok "$target_domain"; fi
     migration_log INFO "科技 Lion 建站后验证通过；域名=$target_domain；WordPress Root=$target_wp_root；数据库=$DB_NAME；Nginx与证书配置存在；数据库零表=yes"
     migration_stage_complete '同域名目标站点创建与空数据库验证完成'
   fi
@@ -3478,11 +3482,11 @@ migration_preflight() (
   ok "✅ 站点 $target_domain 已成功导入。"
   printf '源站域名：%s\n目标域名：%s\n总计耗时：%s 秒\n' "$MIGRATION_SOURCE_DOMAIN" "$target_domain" "$((SECONDS - migration_start))"
   ok "操作日志已保存：$MIGRATION_LOG_FILE"
-  wide_separator
+  section_separator adaptive
   printf '\n'
   admin_url="${target_url%/}/wp-admin"
-  printf '%sWordPress 后台：%s\n\n' "$BLUE" "$(terminal_link "$admin_url" "$admin_url")"
   printf '%sWordPress 前台：%s\n' "$BLUE" "$(terminal_link "$target_url" "$target_url")"
+  printf '%sWordPress 后台：%s\n' "$BLUE" "$(terminal_link "$admin_url" "$admin_url")"
 )
 
 migration_menu() {

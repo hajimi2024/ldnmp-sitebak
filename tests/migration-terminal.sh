@@ -86,5 +86,17 @@ for locale, cycle in [('C', '|/-\\'), ('C.UTF-8', dots)]:
     assert animation.startswith(cycle), (locale, raw)
     assert re.search(r'100% 阶段1/8：完成 \d+s', screen), screen
     assert not set(dots).intersection(screen), screen
+for mode, domain in [('change-domain', 'new.example'), ('keep-domain', 'old.example'), ('keep-auto', 'auto.example')]:
+    for width in (40, 100):
+        raw, screen = run(f'COLUMNS={width} bash tests/migration-import.sh --pty {mode}', width)
+        final = screen.rsplit('\x1b[3J', 1)[-1]
+        rows = final.splitlines()
+        stages = [i for i, row in enumerate(rows) if re.search(r'阶段\d/8', row)]
+        assert len(stages) == 8 and stages[-1] - stages[0] == 7, final
+        for n, i in enumerate(stages, 1):
+            assert re.search(fr'100% 阶段{n}/8.* \d+s$', rows[i]), final
+        assert f'WordPress 前台：http://{domain}\nWordPress 后台：http://{domain}/wp-admin\n' in final, final
+        rules = [line for line in re.findall(r'^-+$', final, re.M) if len(line) != 38]  # banner
+        assert len(rules) >= 5 and set(rules) == {'-' * min(51, width - 1)}, final
 print('PASS: PTY widths, eight final rows, heartbeat, warning and failure cleanup')
 PY

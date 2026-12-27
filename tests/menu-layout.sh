@@ -102,13 +102,13 @@ assert main[-3:] == ['-' * 24, '0.  退出', '-' * 24], main
 
 assert_layout('migration-wide', [
     ('1.  导入并更换域名', '2.  导入并保留域名'),
-], separator_count=2)
+], separator_count=0)
 migration = read_plain('migration-wide').splitlines()
 title_index = migration.index('    站点导入')
 assert migration[title_index + 1] == '-' * 51, migration
 third_index = migration.index('3.  查看最近一次操作日志')
 assert migration[third_index - 1] == '', migration
-assert migration[third_index + 1:third_index + 4] == ['-' * 24, '0.  返回上一级', '-' * 24], migration
+assert migration[third_index + 1:third_index + 4] == ['-' * 51, '0.  返回上一级', '-' * 51], migration
 
 narrow = read_plain('main-narrow')
 assert '1.  列出 WordPress 站点\n2.  备份单个站点' in narrow
@@ -128,13 +128,14 @@ for name, title, body in [
     ('target-selection', '请选择目标站点：', '1. example.com'),
 ]:
     lines = read_plain(name).splitlines()
+    size = 51 if name == "target-selection" else 24
     title_index = lines.index(title)
-    assert lines[title_index + 1] == '-' * 24, lines
+    assert lines[title_index + 1] == '-' * size, lines
     body_index = lines.index(body)
     assert lines[body_index + 1] == '', lines
     assert lines[body_index + 2] == '2. second.example', lines
     assert lines[body_index + 3:body_index + 6] == [
-        '-' * 24, '0.  返回上一级', '-' * 24], lines
+        '-' * size, '0.  返回上一级', '-' * size], lines
 
 restore_lines = read_plain('restore-domain-selection').splitlines()
 intro_index = restore_lines.index('适用于在当前服务器恢复已有站点的普通备份。')
