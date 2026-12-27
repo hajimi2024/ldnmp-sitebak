@@ -8,6 +8,14 @@ COLUMNS=80 render_main_menu > "$fixture/main-wide"
 COLUMNS=80 render_snapshot_menu > "$fixture/snapshots-wide"
 COLUMNS=80 render_migration_menu > "$fixture/migration-wide"
 COLUMNS=57 render_main_menu > "$fixture/main-narrow"
+for cols in 32 58 80 120; do
+  (
+    get_public_ipv4() { :; }
+    COLUMNS="$cols"
+    header main
+    render_main_menu
+  ) > "$fixture/main-$cols"
+done
 mkdir -p "$fixture/html/example.com" "$fixture/html/second.example" "$fixture/backups"
 touch "$fixture/html/example.com/wp-config.php" "$fixture/html/second.example/wp-config.php"
 (
@@ -84,21 +92,26 @@ assert_layout('main-wide', [
     ('1.  列出 WordPress 站点', '2.  备份单个站点'),
     ('3.  查看备份文件', '4.  恢复单个站点'),
     ('5.  快照管理', '6.  删除旧备份'),
-], separator_count=4)
+], separator_count=0)
 assert_layout('snapshots-wide', [
     ('1.  创建完整快照', '2.  查看快照'),
     ('3.  恢复完整快照', '4.  删除快照'),
 ])
 
+for cols in (32, 58, 80, 120):
+    page = read_plain(f'main-{cols}').split('GitHub：')[-1].splitlines()
+    rules = [line for line in page if re.fullmatch('-+', line)]
+    assert rules == ['-' * min(cols - 1, 56)] * 6, rules
+
 main = read_plain('main-wide').splitlines()
-assert main.count('-' * 24) == 4, main
+assert main.count('-' * 56) == 5, main
 operation_index = main.index('    操作')
-assert main[operation_index:operation_index + 3] == ['    操作', '-' * 51, '1.  列出 WordPress 站点                 2.  备份单个站点'], main
+assert main[operation_index:operation_index + 3] == ['    操作', '-' * 56, '1.  列出 WordPress 站点                 2.  备份单个站点'], main
 site_import_index = main.index('7.  站点导入 📁')
-assert main[site_import_index - 1:site_import_index + 2] == ['-' * 24, '7.  站点导入 📁', '-' * 24], main
+assert main[site_import_index - 1:site_import_index + 2] == ['-' * 56, '7.  站点导入 📁', '-' * 56], main
 update_index = main.index('00. 更新脚本 ♻️')
-assert main[update_index - 1:update_index + 2] == ['-' * 24, '00. 更新脚本 ♻️', '-' * 24], main
-assert main[-3:] == ['-' * 24, '0.  退出', '-' * 24], main
+assert main[update_index - 1:update_index + 2] == ['-' * 56, '00. 更新脚本 ♻️', '-' * 56], main
+assert main[-3:] == ['-' * 56, '0.  退出', '-' * 56], main
 
 assert_layout('migration-wide', [
     ('1.  导入并更换域名', '2.  导入并保留域名'),
@@ -114,9 +127,9 @@ narrow = read_plain('main-narrow')
 assert '1.  列出 WordPress 站点\n2.  备份单个站点' in narrow
 assert '2.  备份单个站点\n\n3.  查看备份文件' in narrow
 assert '7.  站点导入 📁\n' in narrow
-assert ('操作\n' + '-' * 51 + '\n1.  列出 WordPress 站点' in narrow), narrow
-assert ('7.  站点导入 📁\n' + '-' * 24 + '\n00. 更新脚本 ♻️\n' +
-        '-' * 24 + '\n0.  退出') in narrow
+assert ('操作\n' + '-' * 56 + '\n1.  列出 WordPress 站点' in narrow), narrow
+assert ('7.  站点导入 📁\n' + '-' * 56 + '\n00. 更新脚本 ♻️\n' +
+        '-' * 56 + '\n0.  退出') in narrow
 assert '                 2.  备份单个站点' not in narrow
 
 actions = [line[len('ACTION:'):] for line in

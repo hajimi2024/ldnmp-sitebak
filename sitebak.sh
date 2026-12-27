@@ -2,7 +2,7 @@
 
 set -Eeuo pipefail
 
-VERSION="0.7.65"
+VERSION="0.7.66"
 APP_NAME="LDNMP 单站备份恢复工具"
 
 WEB_ROOT="${SITEBAK_WEB_ROOT:-/home/web}"
@@ -671,22 +671,30 @@ render_return_section() {
   section_separator "${1:-menu}"
 }
 
+main_menu_separator() {
+  # 双列最长一行为 40 + 16 格，窄终端预留最后一列。
+  local width
+  width=$(( $(terminal_columns) - 1 ))
+  if ((width > 56)); then width=56; fi
+  printf '%s%.*s%s\n' "$CYAN" "$width" '--------------------------------------------------------' "$RESET"
+}
+
 render_main_menu() {
   menu_title '操作'
-  wide_separator
+  main_menu_separator
   menu_pair '1.  列出 WordPress 站点' '2.  备份单个站点' 23
   menu_row_gap
   menu_pair '3.  查看备份文件' '4.  恢复单个站点' 16
   menu_row_gap
   menu_pair '5.  快照管理' '6.  删除旧备份' 12
   menu_row_gap
-  menu_separator
+  main_menu_separator
   menu_item '7.  站点导入 📁'; printf '\n'
-  menu_separator
+  main_menu_separator
   menu_item '00. 更新脚本 ♻️'; printf '\n'
-  menu_separator
+  main_menu_separator
   menu_item '0.  退出'; printf '\n'
-  menu_separator
+  main_menu_separator
 }
 
 render_snapshot_menu() {
@@ -736,7 +744,11 @@ EOF
     printf '%s当前服务器：%s%s%s\n' "$NUMBER" "$PURPLE" "$(get_current_server_label)" "$RESET"
   fi
   printf '%sGitHub：%s%s%s%s%s%s\n\n' "$NUMBER" "$BLUE" "$NO_UNDERLINE" "$LINK_OPEN" "$PROJECT_URL" "$LINK_CLOSE" "$RESET"
-  section_separator adaptive
+  if [[ ${1:-} == main ]]; then
+    main_menu_separator
+  else
+    section_separator adaptive
+  fi
 }
 
 valid_domain() {
@@ -3563,7 +3575,7 @@ migration_menu() {
 main_menu() {
   need_root
   while true; do
-    header
+    header main
     render_main_menu
     ui_prompt '请输入你的选择：'
     ui_read choice || exit 0
