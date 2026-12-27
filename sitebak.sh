@@ -2,7 +2,7 @@
 
 set -Eeuo pipefail
 
-VERSION="0.7.60"
+VERSION="0.7.61"
 APP_NAME="LDNMP 单站备份恢复工具"
 
 WEB_ROOT="${SITEBAK_WEB_ROOT:-/home/web}"
@@ -30,6 +30,9 @@ MIGRATION_STAGE_ACTIVE=no
 MIGRATION_STAGE_INDEX=0
 MIGRATION_STAGE_PERCENT=0
 MIGRATION_STAGE_LINE_OPEN=no
+# 仅用于同域名 DNS 确认页向外层菜单传递导航结果。
+DNS_MENU_BACK=200
+DNS_MENU_CANCEL=201
 MIGRATION_STAGE_HISTORY=()
 MIGRATION_STAGE_SECONDS=()
 MIGRATION_TICK_PID=''
@@ -2105,16 +2108,17 @@ confirm_keep_domain_dns() {
   printf '%s请将 %s< %s >%s 的 DNS 解析到当前服务器。%s\n\n' "$BOLD" "$CONFIRM_GREEN" "$domain" "$BOLD" "$RESET"
   printf '%s当前服务器：%s%s%s  %sIPv4：%s%s%s\n\n' "$NUMBER" "$PURPLE" "$server_label" "$RESET" "$NUMBER" "$PURPLE" "$public_ipv4" "$RESET"
   section_separator adaptive
-  while true; do
-    ui_confirm_prompt '若 DNS 解析完成，请输入 yes：'
-    ui_read confirmation || return 1
-    case "$confirmation" in
-      yes) return 0 ;;
-      '') warn '已取消本次导入。'; return 1 ;;
-      0) warn '已返回上一级。'; return 1 ;;
-      *) warn '输入错误，请输入完整小写 yes；直接回车取消，或输入 0 返回上一级。' ;;
-    esac
-  done
+  printf '%syes 或回车%s  校验 DNS，通过后继续导入\n' "$CONFIRM_GREEN" "$RESET"
+  menu_item '0.  返回上一级'; printf '\n'
+  printf '其他输入取消本次导入。\n'
+  section_separator adaptive
+  ui_green_input_prompt '请输入：'
+  ui_read confirmation || return "$DNS_MENU_CANCEL"
+  case "$confirmation" in
+    yes|'') return 0 ;;
+    0) return "$DNS_MENU_BACK" ;;
+    *) return "$DNS_MENU_CANCEL" ;;
+  esac
 }
 
 verify_domain_dns_ipv4() {
@@ -3079,6 +3083,12 @@ run_menu_action() {
     err "操作未完成（退出码：$status），请查看上方错误信息。"
   fi
   if [[ "${1:-}" == migration_preflight ]]; then
+    if [[ "${2:-}" == keep-domain ]]; then
+      case "$status" in
+        "$DNS_MENU_BACK") return 0 ;;
+        "$DNS_MENU_CANCEL") migration_notice='已取消本次导入。'; return 0 ;;
+      esac
+    fi
     return_to_menu adaptive
   else
     return_to_menu
@@ -3323,8 +3333,13 @@ migration_preflight() (
     public_ipv4="$(get_public_ipv4)" || { migration_log ERROR '无法取得当前服务器公网 IPv4，未执行科技 Lion 建站。'; return 1; }
     migration_log INFO "等待用户确认 DNS；源域名=$MIGRATION_SOURCE_DOMAIN；服务器=$(get_current_server_label)；IPv4=$public_ipv4"
     confirm_keep_domain_dns "$target_domain" "$public_ipv4" || {
-      migration_log INFO '用户未确认 DNS 已解析到当前服务器，未执行科技 Lion 建站。'
-      return 0
+      status=$?
+      case "$status" in
+        "$DNS_MENU_BACK") migration_log INFO '用户从 DNS 确认页返回上一级。' ;;
+        "$DNS_MENU_CANCEL") migration_log INFO '用户取消本次导入，未执行 DNS 校验或建站。' ;;
+        *) migration_log ERROR '无法显示 DNS 确认页。' ;;
+      esac
+      return "$status"
     }
     verify_domain_dns_ipv4 "$target_domain" "$public_ipv4" || {
       migration_log ERROR 'DNS A 记录未解析到当前服务器，未执行科技 Lion 建站。'
@@ -3490,10 +3505,14 @@ migration_preflight() (
 )
 
 migration_menu() {
-  local choice
+  local choice migration_notice=''
   while true; do
     header
     render_migration_menu
+    if [[ -n "$migration_notice" ]]; then
+      warn "$migration_notice"
+      migration_notice=''
+    fi
     ui_prompt '请输入你的选择：'
     ui_read choice || return 0
     case "$choice" in

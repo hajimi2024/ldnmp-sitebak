@@ -197,7 +197,7 @@ if [[ ${1:-} == --pty ]]; then
   if [[ $2 == keep-auto ]]; then
     create_source_backup auto.example nested auto_source_db
     prepare_mock_k
-    run_menu_action migration_preflight keep-domain <<< $'1\nyes\n0'
+    run_menu_action migration_preflight keep-domain <<< $'1\n\n0'
     exit
   fi
   create_source_backup old.example nested source_db
@@ -349,11 +349,29 @@ auto_log="$(find "$MIGRATION_LOG_DIR" -type f -name '*_import-keep_auto.example-
 start_case keep-dns-cancel
 create_source_backup cancelkeep.example nested cancel_source_db
 rm -f -- "$AUTO_CALL_FILE"
-migration_preflight keep-domain < <(printf '%s\n' 1 '') > "$fixture/keep-cancel-output" 2>&1
-grep -Fq '已取消本次导入' "$fixture/keep-cancel-output"
+for reply in 0 no YES ' ' yesx; do
+  migration_menu < <(printf '%s\n' 2 1 "$reply" 0) > "$fixture/keep-cancel-output" 2>&1
+  [[ $(grep -c '请输入你的选择：' "$fixture/keep-cancel-output") == 2 ]]
+  ! grep -Fq '请输入 0 返回上一级' "$fixture/keep-cancel-output"
+  if [[ $reply == 0 ]]; then
+    ! grep -Fq '已取消本次导入' "$fixture/keep-cancel-output"
+  else
+    [[ $(grep -c '已取消本次导入' "$fixture/keep-cancel-output") == 1 ]]
+  fi
+  [[ ! -e "$AUTO_CALL_FILE" && ! -e "$SITE_ROOT/cancelkeep.example" ]]
+  [[ -z "$(find "$MIGRATION_TMP_ROOT" -mindepth 1 -print -quit)" ]]
+done
+(
+  verify_domain_dns_ipv4() { echo 'DNS failed'; return 1; }
+  run_menu_action migration_preflight keep-domain < <(printf '%s\n' 1 '' 0)
+) > "$fixture/keep-dns-error" 2>&1
+grep -Fq 'DNS failed' "$fixture/keep-dns-error"
+grep -Fq '0.  返回上一级' "$fixture/keep-dns-error"
 [[ ! -e "$AUTO_CALL_FILE" ]]
-[[ ! -e "$SITE_ROOT/cancelkeep.example" ]]
-[[ -z "$(find "$MIGRATION_TMP_ROOT" -mindepth 1 -print -quit)" ]]
+if confirm_keep_domain_dns cancelkeep.example 203.0.113.10 </dev/null >/dev/null; then
+  echo 'EOF must never confirm DNS' >&2
+  exit 1
+fi
 
 # An invalid public IPv4 stops before k is called.
 start_case keep-invalid-ip
