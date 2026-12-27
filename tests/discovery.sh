@@ -8,7 +8,6 @@ mkdir -p "$SITE_ROOT"
 mapfile -t sites < <(list_sites_array)
 [[ ${#sites[@]} == 0 ]]
 clear_screen() { :; }
-pause() { :; }
 show_sites > "$tmp/empty"
 grep -q 'wp-config.php' "$tmp/empty"
 mkdir -p "$SITE_ROOT/direct.example" "$SITE_ROOT/nested.example/wordpress" "$SITE_ROOT/static.example"
@@ -22,7 +21,7 @@ for domain in "${sites[@]}"; do
   read_db_config "$domain"
   [[ $DB_NAME == fixture_db && $DB_USER == fixture_user && $DB_HOST == mysql ]]
 done
-selected="$(select_domain < <(printf 'x\n1\n99\n2\n') 2> "$tmp/menu")"
+selected="$(select_domain < <(printf 'x\n99\n2\n') 2> "$tmp/menu")"
 [[ $selected == nested.example ]]
 cp "$SITE_ROOT/direct.example/wp-config.php" "$SITE_ROOT/nested.example/wp-config.php"
 if find_wp_config "$SITE_ROOT/nested.example"; then exit 1; fi

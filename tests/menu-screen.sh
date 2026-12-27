@@ -114,15 +114,29 @@ assert b'site-1.example' in pages[2] and b'site-30.example' in pages[2], pages
 assert b'site-1.example' not in pages[3] and '操作'.encode() in pages[3], pages
 for choice in (b'2\n', b'4\n'):
     run([(prompt, choice), ('直接输入域名'.encode(), b'0\n'),
-         (action_return, b'0\n'), (prompt, b'0\n')], mode='navigation', page_clears=3)
+         (prompt, b'0\n')], mode='navigation', page_clears=3)
 run([(prompt, b'3\n'), (action_return, b'0\n'), (prompt, b'0\n')],
     mode='navigation', page_clears=3)
 run([(prompt, b'6\n'), ('请选择：'.encode(), b'0\n'),
-     (action_return, b'0\n'), (prompt, b'0\n')], mode='navigation', page_clears=3)
+     (prompt, b'0\n')], mode='navigation', page_clears=3)
 run([(prompt, b'5\n'), (prompt, b'2\n'), (action_return, b'0\n'),
      (prompt, b'0\n'), (prompt, b'0\n')], mode='navigation', page_clears=5)
 run([(prompt, b'7\n'), (prompt, b'0\n'), (prompt, b'0\n')],
     mode='navigation', page_clears=3)
+# Only one return block is printed. A single key (no Enter) returns to the caller.
+pause_key = '按任意键继续...'.encode()
+run([(prompt, b'6\n'), ('请选择：'.encode(), b'x\n'), (pause_key, b'k'),
+     (prompt, b'0\n')], mode='navigation', page_clears=3)
+for entry, leave in [([], []), ([(prompt, b'5\n')], [(prompt, b'0\n')]),
+                     ([(prompt, b'7\n')], [(prompt, b'0\n')])]:
+    invalid = run(entry + [(prompt, b'x\n'), (pause_key, b'k')] + leave + [(prompt, b'0\n')],
+                  mode='navigation', page_clears=2 + len(entry) + len(leave))
+    assert invalid.count(pause_key) == 1 and invalid.count('无效的输入！'.encode()) == 1
+for key in (b'k', b'\n'):
+    invalid = run([(prompt, b'3\n'), (action_return, b'yes\n'), (pause_key, key),
+                   (prompt, b'0\n')], mode='navigation', page_clears=3)
+    assert invalid.count(pause_key) == 1 and invalid.count('0.  返回上一级'.encode()) == 1
+    assert '请输入 0 返回上一级'.encode() not in invalid
 plain = subprocess.run(['bash', '-ec', script, 'test', source, ''],
                        input=b'0\n', capture_output=True, check=True)
 assert b'<ENTER>' not in plain.stdout and b'<LEAVE>' not in plain.stdout

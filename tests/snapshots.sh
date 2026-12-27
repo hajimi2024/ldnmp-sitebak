@@ -149,7 +149,7 @@ mv "$SITE_ROOT/example.com" "$fixture/saved-site"
 restore_snapshot_menu < <(printf '1\nyes\n') > "$fixture/missing-site.log" 2>&1
 [[ -f "$SITE_ROOT/example.com/wordpress/wp-config.php" ]]
 snapshots_menu < <(printf 'invalid\n2\n0\n0\n') > "$fixture/menu.log"
-grep -q '无效的选择' "$fixture/menu.log"
+grep -q '无效的输入！' "$fixture/menu.log"
 grep -q '完整快照' "$fixture/menu.log"
 delete_backup_menu snapshots < <(printf '1\nno\n') > "$fixture/cancel-delete.log" 2>&1
 [[ $(list_backups_for_domain example.com snapshots | wc -l) == 3 ]]

@@ -2,7 +2,7 @@
 
 set -Eeuo pipefail
 
-VERSION="0.7.64"
+VERSION="0.7.65"
 APP_NAME="LDNMP 单站备份恢复工具"
 
 WEB_ROOT="${SITEBAK_WEB_ROOT:-/home/web}"
@@ -31,7 +31,7 @@ MIGRATION_STAGE_INDEX=0
 MIGRATION_STAGE_PERCENT=0
 MIGRATION_STAGE_LINE_OPEN=no
 # 仅用于同域名 DNS 确认页向外层菜单传递导航结果。
-DNS_MENU_BACK=200
+MENU_BACK=200
 DNS_MENU_CANCEL=201
 MIGRATION_STAGE_HISTORY=()
 MIGRATION_STAGE_SECONDS=()
@@ -557,9 +557,14 @@ ui_read() {
   return "$status"
 }
 
-pause() {
-  ui_prompt $'\n按回车键继续...'
-  ui_read _ || true
+# 只在交互终端等待一个按键，菜单循环负责清屏并重绘。
+menu_invalid_input() {
+  local key
+  warn "${1:-无效的输入！}"
+  [[ -t 0 && -t 1 ]] || return 0
+  printf '按任意键继续...'
+  IFS= read -r -s -n 1 key || :
+  printf '\n'
 }
 
 clear_screen() {
@@ -941,12 +946,11 @@ select_domain() {
     [[ "$choice" == "0" ]] && return 1
 
     if [[ "$choice" =~ ^[0-9]+$ ]]; then
-      if ((choice >= 1 && choice <= ${#sites[@]})); then
-        printf "%s" "${sites[$((choice - 1))]}"
+      if (( ${#choice} <= 9 )) && (( 10#$choice >= 1 && 10#$choice <= ${#sites[@]} )); then
+        printf "%s" "${sites[$((10#$choice - 1))]}"
         return 0
       fi
-      warn "无效的编号，请重新选择。" >&2
-      pause >&2
+      menu_invalid_input "无效的编号，请重新选择。" >&2
       continue
     fi
 
@@ -957,13 +961,7 @@ select_domain() {
       return 0
     fi
 
-    warn "域名格式不正确。" >&2
-    menu_separator >&2
-    menu_item '1.  重新输入' >&2; printf '\n' >&2
-    render_return_section >&2
-    ui_prompt '请选择：' >&2
-    ui_read retry 2 || return 1
-    [[ "$retry" == "0" ]] && return 1
+    menu_invalid_input "域名格式不正确。" >&2
   done
 }
 
@@ -1016,9 +1014,9 @@ select_existing_domain() {
       fi
     done
     if [[ "$choice" =~ ^[0-9]{1,9}$ ]]; then
-      warn '无效的编号，请从当前站点列表中选择。' >&2
+      menu_invalid_input '无效的编号，请从当前站点列表中选择。' >&2
     else
-      warn '目标域名不在当前站点列表中，请重新选择。' >&2
+      menu_invalid_input '目标域名不在当前站点列表中，请重新选择。' >&2
     fi
   done
 }
@@ -1036,7 +1034,7 @@ confirm_numeric_target_domain() {
     case "$confirmation" in
       "$expected_domain") return 0 ;;
       ''|0) warn '已取消目标站点确认。'; return 1 ;;
-      *) warn "输入不匹配，请完整输入 ${expected_domain}；直接回车取消。" ;;
+      *) menu_invalid_input "输入不匹配，请完整输入 ${expected_domain}；直接回车取消。"; clear_screen ;;
     esac
   done
 }
@@ -1495,8 +1493,8 @@ select_backup() {
       render_return_section "$separator" >&2
       ui_prompt '请选择：' >&2
       ui_read choice 2 || return 1
-      [[ "$choice" == "0" ]] && return 1
-      continue
+      [[ "$choice" == "0" ]] || menu_invalid_input >&2
+      return 1
     fi
 
     render_archive_list 2 yes "${backups[@]}"
@@ -1512,7 +1510,7 @@ select_backup() {
         return 0
       fi
     fi
-    warn "无效的选择，请输入正确编号或 0 返回。" >&2
+    menu_invalid_input "无效的选择，请输入正确编号或 0 返回。" >&2
   done
 }
 
@@ -2140,7 +2138,7 @@ confirm_keep_domain_dns() {
   ui_read confirmation || return "$DNS_MENU_CANCEL"
   case "$confirmation" in
     yes|'') return 0 ;;
-    0) return "$DNS_MENU_BACK" ;;
+    0) return "$MENU_BACK" ;;
     *) return "$DNS_MENU_CANCEL" ;;
   esac
 }
@@ -2366,33 +2364,33 @@ confirm_target_operation() {
   local target_root="$8" database_name="$9" archive="${10}" confirm server_display server_ipv4
   server_display="$(get_target_server_display)" || return 1
   server_ipv4="$(get_public_ipv4 2>/dev/null || true)"
-  if (( MIGRATION_STAGE_INDEX == 0 )); then
-    header
-  else
-    migration_prepare_confirmation_layout
-    wide_separator
-  fi
-  printf '%s即将执行站点操作，请核对：%s\n\n' "$BOLD" "$RESET"
-  printf '%s操作类型：%s%s%s\n' "$NUMBER" "$BLUE" "$(operation_type_label "$operation")" "$RESET"
-  printf '%s源站域名：%s%s%s\n' "$NUMBER" "$BLUE" "$source_url" "$RESET"
-  printf '%s目标域名：%s%s%s\n' "$NUMBER" "$BLUE" "$target_url" "$RESET"
-  if [[ -n "$server_ipv4" ]]; then
-    printf '%s目标服务器：%s%s%s  %sIPv4：%s%s%s\n' "$NUMBER" "$PURPLE" "$server_display" "$RESET" "$NUMBER" "$PURPLE" "$server_ipv4" "$RESET"
-  else
-    printf '%s目标服务器：%s%s%s\n' "$NUMBER" "$PURPLE" "$server_display" "$RESET"
-  fi
-  printf '%s目标 WordPress 路径：%s%s%s\n' "$NUMBER" "$BLUE" "$target_root" "$RESET"
-  printf '%s目标数据库：%s%s%s\n' "$NUMBER" "$BLUE" "$database_name" "$RESET"
-  printf '%s备份文件：%s%s%s\n\n' "$NUMBER" "$BLUE" "${archive##*/}" "$RESET"
-  case "$operation" in
-    change-domain|keep-domain)
-      printf '%s🚨 警告：即将为 %s< %s >%s 注入站点文件 & 数据库。%s\n\n' "$RED" "$CONFIRM_GREEN" "$target_domain" "$RED" "$RESET"
-      ;;
-    *)
-      printf '%s🚨 警告：即将写入目标网站文件及数据库。%s\n\n' "$RED" "$RESET"
-      ;;
-  esac
   while true; do
+    if (( MIGRATION_STAGE_INDEX == 0 )); then
+      header
+    else
+      migration_prepare_confirmation_layout
+      wide_separator
+    fi
+    printf '%s即将执行站点操作，请核对：%s\n\n' "$BOLD" "$RESET"
+    printf '%s操作类型：%s%s%s\n' "$NUMBER" "$BLUE" "$(operation_type_label "$operation")" "$RESET"
+    printf '%s源站域名：%s%s%s\n' "$NUMBER" "$BLUE" "$source_url" "$RESET"
+    printf '%s目标域名：%s%s%s\n' "$NUMBER" "$BLUE" "$target_url" "$RESET"
+    if [[ -n "$server_ipv4" ]]; then
+      printf '%s目标服务器：%s%s%s  %sIPv4：%s%s%s\n' "$NUMBER" "$PURPLE" "$server_display" "$RESET" "$NUMBER" "$PURPLE" "$server_ipv4" "$RESET"
+    else
+      printf '%s目标服务器：%s%s%s\n' "$NUMBER" "$PURPLE" "$server_display" "$RESET"
+    fi
+    printf '%s目标 WordPress 路径：%s%s%s\n' "$NUMBER" "$BLUE" "$target_root" "$RESET"
+    printf '%s目标数据库：%s%s%s\n' "$NUMBER" "$BLUE" "$database_name" "$RESET"
+    printf '%s备份文件：%s%s%s\n\n' "$NUMBER" "$BLUE" "${archive##*/}" "$RESET"
+    case "$operation" in
+      change-domain|keep-domain)
+        printf '%s🚨 警告：即将为 %s< %s >%s 注入站点文件 & 数据库。%s\n\n' "$RED" "$CONFIRM_GREEN" "$target_domain" "$RED" "$RESET"
+        ;;
+      *)
+        printf '%s🚨 警告：即将写入目标网站文件及数据库。%s\n\n' "$RED" "$RESET"
+        ;;
+    esac
     ui_confirm_prompt '请输入 yes 确认：'
     ui_read confirm || { warn '已取消操作。'; return 1; }
     case "$confirm" in
@@ -2403,8 +2401,8 @@ confirm_target_operation() {
         return 0
         ;;
       '') warn '已取消操作。'; return 1 ;;
-      0) warn '已返回上一级。'; return 1 ;;
-      *) warn '输入错误，请输入完整小写 yes；直接回车取消，或输入 0 返回上一级。' ;;
+      0) return "${menu_back_status:-1}" ;;
+      *) menu_invalid_input '输入错误，请输入完整小写 yes；直接回车取消，或输入 0 返回上一级。' ;;
     esac
   done
 }
@@ -2939,7 +2937,7 @@ restore_site() (
     server_username="$(get_target_server_username)" || return 1
   fi
 
-  confirm_target_operation "${expected_type:+snapshot-}restore" "$domain" "$target_url" "$domain" "$target_url" "$server_identity" "$server_username" "$target_wp_root" "$db_name" "$archive" || return 1
+  confirm_target_operation "${expected_type:+snapshot-}restore" "$domain" "$target_url" "$domain" "$target_url" "$server_identity" "$server_username" "$target_wp_root" "$db_name" "$archive" || return $?
 
   [[ "$(sha256sum "$archive" | awk '{print $1}')" == "$archive_sha256" ]] || { err '确认后备份文件发生变化，已停止恢复。'; return 1; }
   if [[ "$target_exists" == yes ]]; then
@@ -2959,8 +2957,8 @@ restore_site() (
           backup_site "$domain" snapshot before_restore
           break ;;
         N|n) break ;;
-        0) warn "已取消恢复。"; return 0 ;;
-        *) warn "请输入 Y、n 或 0。" ;;
+        0) return "${menu_back_status:-0}" ;;
+        *) menu_invalid_input "请输入 Y、n 或 0。"; header; printf "恢复目标：%s\n" "$domain" ;;
       esac
     done
   fi
@@ -3077,7 +3075,7 @@ show_backups() {
 
 delete_backup_menu() {
   local file
-  file="$(select_backup "" "${1:-backup}" 删除)" || return 0
+  file="$(select_backup "" "${1:-backup}" 删除)" || return "${menu_back_status:-0}"
   header
   warn "即将删除$(archive_label "$file")：$file"
   ui_confirm_prompt '请输入 yes 确认删除：'
@@ -3086,35 +3084,34 @@ delete_backup_menu() {
     rm -f "$file"
     ok "已删除：$file"
   else
-    warn "已取消删除。"
+    [[ "$confirm" == 0 ]] || menu_invalid_input "已取消删除。"
+    return "${menu_back_status:-0}"
   fi
 }
 
 return_to_menu() {
   local separator_style="${1:-menu}" choice
-  while true; do
-    render_return_section "$separator_style"
-    ui_prompt '请输入：'
-    ui_read choice || return 0
-    [[ "$choice" == "0" ]] && return 0
-    warn "请输入 0 返回上一级。"
-  done
+  render_return_section "$separator_style"
+  ui_prompt '请输入：'
+  ui_read choice || return 0
+  [[ "$choice" == 0 ]] || menu_invalid_input
 }
 
 run_menu_action() {
-  local status
+  # 仅菜单调用时传递返回状态，独立调用保留原退出码。
+  local status menu_back_status="$MENU_BACK"
   # Keep errexit inside the task; conditional calls would disable it in Bash.
   set +e
   ( set -Eeuo pipefail; "$@" )
   status=$?
   set -e
+  if ((status == MENU_BACK)); then return 0; fi
   if ((status != 0)) && [[ "${1:-}" != migration_preflight ]]; then
     err "操作未完成（退出码：$status），请查看上方错误信息。"
   fi
   if [[ "${1:-}" == migration_preflight ]]; then
     if [[ "${2:-}" == keep-domain ]]; then
       case "$status" in
-        "$DNS_MENU_BACK") return 0 ;;
         "$DNS_MENU_CANCEL") migration_notice='已取消本次导入。'; return 0 ;;
       esac
     fi
@@ -3224,7 +3221,7 @@ update_and_reload() {
 
 backup_menu() {
   local domain
-  domain="$(select_domain "请选择要备份的站点")" || return 0
+  domain="$(select_domain "请选择要备份的站点")" || return "${menu_back_status:-0}"
   header
   backup_site "$domain"
 }
@@ -3232,21 +3229,21 @@ backup_menu() {
 restore_menu() {
   local domain archive
   # Scan current sites first, then limit the restore list to the chosen domain.
-  domain="$(select_domain "请选择要恢复的站点" "适用于在当前服务器恢复已有站点的普通备份。")" || return 0
-  archive="$(select_backup "$domain" backup)" || return 0
+  domain="$(select_domain "请选择要恢复的站点" "适用于在当前服务器恢复已有站点的普通备份。")" || return "${menu_back_status:-0}"
+  archive="$(select_backup "$domain" backup)" || return "${menu_back_status:-0}"
   restore_site "$archive" '' "$domain"
 }
 
 create_snapshot_menu() {
   local domain
-  domain="$(select_domain "请选择要创建完整快照的站点")" || return 0
+  domain="$(select_domain "请选择要创建完整快照的站点")" || return "${menu_back_status:-0}"
   header
   backup_site "$domain" snapshot
 }
 
 restore_snapshot_menu() {
   local archive
-  archive="$(select_backup "" snapshot)" || return 0
+  archive="$(select_backup "" snapshot)" || return "${menu_back_status:-0}"
   restore_site "$archive" snapshot
 }
 
@@ -3263,7 +3260,7 @@ snapshots_menu() {
       3) run_menu_action restore_snapshot_menu ;;
       4) run_menu_action delete_backup_menu snapshots ;;
       0) return 0 ;;
-      *) warn "无效的选择，请输入 0 至 4。" ;;
+      *) menu_invalid_input ;;
     esac
   done
 }
@@ -3301,7 +3298,7 @@ migration_preflight() (
   need_cmd tar gzip awk sed grep find cut realpath readlink dirname stat cp mv chmod mktemp hostname sha256sum sort id chown
   archive="$(select_backup '' backup 迁移 "$mode")" || {
     migration_log INFO '用户取消了备份选择。'
-    return 0
+    return "${menu_back_status:-0}"
   }
   migration_log INFO "已选择普通备份：${archive##*/}"
   MIGRATION_STAGE_INDEX=0
@@ -3312,12 +3309,12 @@ migration_preflight() (
     target_domain=''
     select_existing_domain '请选择已预建的空 WordPress 目标站点' target_domain || {
       migration_log INFO '用户取消了目标站点选择。'
-      return 0
+      return "${menu_back_status:-0}"
     }
     if [[ "${SELECTED_DOMAIN_INPUT_KIND:-}" == number ]]; then
       confirm_numeric_target_domain "$target_domain" || {
         migration_log INFO '用户未完成数字选择后的目标域名复核。'
-        return 0
+        return "${menu_back_status:-0}"
       }
     fi
     migration_start=$SECONDS
@@ -3366,7 +3363,7 @@ migration_preflight() (
     confirm_keep_domain_dns "$target_domain" "$public_ipv4" || {
       status=$?
       case "$status" in
-        "$DNS_MENU_BACK") migration_log INFO '用户从 DNS 确认页返回上一级。' ;;
+        "$MENU_BACK") migration_log INFO '用户从 DNS 确认页返回上一级。' ;;
         "$DNS_MENU_CANCEL") migration_log INFO '用户取消本次导入，未执行 DNS 校验或建站。' ;;
         *) migration_log ERROR '无法显示 DNS 确认页。' ;;
       esac
@@ -3558,7 +3555,7 @@ migration_menu() {
       2) run_menu_action migration_preflight keep-domain ;;
       3) run_menu_action show_recent_migration_log ;;
       0) return 0 ;;
-      *) warn '无效的选择，请输入 0 至 3。' ;;
+      *) menu_invalid_input ;;
     esac
   done
 }
@@ -3580,7 +3577,7 @@ main_menu() {
       7) migration_menu ;;
       00) update_and_reload ;;
       0) exit 0 ;;
-      *) warn "无效的选择，请重试。"; sleep 1 ;;
+      *) menu_invalid_input ;;
     esac
   done
 }

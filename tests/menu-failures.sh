@@ -9,7 +9,8 @@ need_root() { :; }
 missing_dependency() { need_cmd sitebak_nonexistent_test_command; touch "$fixture/continued"; }
 run_menu_action missing_dependency < <(printf 'x\n0\n') > "$fixture/output" 2>&1
 [[ ! -e "$fixture/continued" ]]
-grep -q '请输入 0' "$fixture/output"
+grep -q '无效的输入！' "$fixture/output"
+[[ $(grep -c '0.  返回上一级' "$fixture/output") == 1 ]]
 fail_mid_task() { false; touch "$fixture/continued"; }
 run_menu_action fail_mid_task < <(printf '0\n') >> "$fixture/output" 2>&1
 [[ ! -e "$fixture/continued" ]]
