@@ -2,7 +2,7 @@
 
 set -Eeuo pipefail
 
-VERSION="0.7.57"
+VERSION="0.7.58"
 APP_NAME="LDNMP 单站备份恢复工具"
 
 WEB_ROOT="${SITEBAK_WEB_ROOT:-/home/web}"
@@ -1445,7 +1445,7 @@ list_backups_for_domain() {
 
 select_backup() {
   local domain="${1:-}"
-  local filter="${2:-backup}" action="${3:-恢复}" mode="${4:-}" choice number title separator=menu
+  local filter="${2:-backup}" action="${3:-恢复}" mode="${4:-}" choice number title separator=menu intro="" tip=""
   case "$filter" in
     backup) title='普通备份' ;;
     snapshot|snapshots) title='快照' ;;
@@ -1454,20 +1454,25 @@ select_backup() {
   local backups=()
   mapfile -t backups < <(list_backups_for_domain "$domain" "$filter")
 
+  case "$mode" in
+    change-domain)
+      intro='适用于同服务器或跨服务器导入并更换域名'
+      tip='请提前创建 WordPress 空站点，无需完成安装向导。'
+      ;;
+    keep-domain)
+      intro='适用于跨服务器导入并保留域名'
+      tip='请将原域名解析到目标服务器，脚本会自动创建或复用空站点。'
+      ;;
+  esac
+
   while true; do
     header >&2
-    case "$mode" in
-      change-domain)
-        separator=adaptive
-        printf '适用于同服务器或跨服务器导入并更换域名\n\n' >&2
-        printf '%sTips：请提前创建 WordPress 空站点，无需完成安装向导。%s\n' "$YELLOW" "$RESET" >&2
-        section_separator "$separator" >&2
-        ;;
-      keep-domain)
-        printf '%s适用于跨服务器导入并保留域名%s\n' "$BOLD" "$RESET" >&2
-        menu_separator >&2
-        ;;
-    esac
+    if [[ -n "$intro" ]]; then
+      separator=adaptive
+      printf '%s\n\n' "$intro" >&2
+      printf '%sTips：%s%s\n' "$YELLOW" "$tip" "$RESET" >&2
+      section_separator "$separator" >&2
+    fi
     if [[ -n "$domain" ]]; then
       printf '%s%s 可用%s：%s\n' "$BOLD" "$domain" "$title" "$RESET" >&2
     else
