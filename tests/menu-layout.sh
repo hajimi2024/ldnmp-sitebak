@@ -108,7 +108,7 @@ assert_layout('snapshots-wide', [
 for cols in (32, 58, 80, 120):
     page = read_plain(f'main-{cols}').split('GitHub：')[-1].splitlines()
     rules = [line for line in page if re.fullmatch('-+', line)]
-    assert rules == ['-' * min(cols - 1, 56)] * 3 + ['-' * 15, '-' * 15, '-' * 8], rules
+    assert rules == ['-' * min(cols - 1, 56)] * 3 + ['-' * 15] * 3, rules
 
 main = read_plain('main-wide').splitlines()
 assert main.count('-' * 56) == 2, main
@@ -118,11 +118,11 @@ def assert_main_footer(lines, rule):
     assert lines[-12:] == [
         rule, '', '7.  站点导入 📁', '',
         '-' * 15, '', '00. 更新脚本 ♻️', '',
-        '-' * 15, '0.  退出', '-' * width('0.  退出'), '',
+        '-' * 15, '0.  退出', '-' * 15, '',
     ], lines
 
 assert_main_footer(main, '-' * 56)
-assert ('-' * 8 + '\n\n请输入你的选择：') in read_plain('routing')
+assert ('-' * 15 + '\n\n请输入你的选择：') in read_plain('routing')
 
 assert_layout('migration-wide', [
     ('1.  导入并更换域名', '2.  导入并保留域名'),
