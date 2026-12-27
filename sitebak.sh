@@ -2,7 +2,7 @@
 
 set -Eeuo pipefail
 
-VERSION="0.7.62"
+VERSION="0.7.63"
 APP_NAME="LDNMP 单站备份恢复工具"
 
 WEB_ROOT="${SITEBAK_WEB_ROOT:-/home/web}"
@@ -1982,6 +1982,19 @@ detect_target_scheme() {
   return 1
 }
 
+# 换域名时，先检查预建站点。内容搜索无法命中零字节的同名配置。
+preflight_target_nginx() {
+  local domain="$1" dir file
+  for dir in "${NGINX_CONF_DIRS[@]}"; do
+    file="$dir/$domain.conf"
+    if [[ -f "$file" && ! -s "$file" ]]; then
+      err "目标 Nginx 配置文件为空（0 字节）：$file"
+      return 1
+    fi
+  done
+  detect_target_scheme "$domain"
+}
+
 detect_archived_source_scheme() {
   local root="$1" domain="$2" file statuses block_status
   local has_https=0 has_http=0 has_incomplete=0
@@ -3238,7 +3251,7 @@ snapshots_menu() {
 
 migration_preflight() (
   umask 077
-  local migration_start=0
+  local migration_start=0 initial_scheme=''
   local mode="$1" archive target_domain target_dir target_wp_config target_wp_root target_scheme target_url target_sql admin_url public_ipv4
   local tmp='' status=0 target_owner locked_identity archive_sha256 database_imported=no files_replaced=no
   local target_db_user target_db_password target_db_host
@@ -3300,9 +3313,18 @@ migration_preflight() (
     target_db_host="$DB_HOST"
     migration_checkpoint 50 "正在检查目标数据库是否为空：$DB_NAME"
     verify_empty_target_database || { migration_log ERROR "目标数据库空库检查失败；目标数据库=$DB_NAME"; return 1; }
+    migration_checkpoint 75 '正在检查目标 Nginx 配置与协议'
+    # 只由主进程清除进度行并打印错误，日志中不写入终端控制符。
+    if ! initial_scheme="$(MIGRATION_PROGRESS_LINE_OPEN=no RED='' RESET='' preflight_target_nginx "$target_domain" 2>&1)"; then
+      local reason="${initial_scheme#\[ERROR\] }"
+      err "$reason"
+      migration_log ERROR "阶段1/8 目标 Nginx 预检失败；$reason"
+      return 1
+    fi
+    migration_log INFO "目标 Nginx 预检通过；目标域名=$target_domain；协议=$initial_scheme"
     migration_empty_site_ok "$target_domain"
     migration_log INFO "已验证目标站点为空站点；目标域名=$target_domain；数据库=$DB_NAME"
-    migration_stage_complete '目标站点与空数据库验证完成'
+    migration_stage_complete '目标站点、空数据库与 Nginx 验证完成'
   fi
 
   [[ -d "$MIGRATION_TMP_ROOT" ]] || { err "迁移临时目录根路径不存在：$MIGRATION_TMP_ROOT"; migration_log ERROR '迁移临时目录根路径不存在。'; return 1; }
@@ -3391,6 +3413,11 @@ migration_preflight() (
   fi
 
   target_scheme="$(detect_target_scheme "$target_domain")" || { migration_log ERROR '目标 Nginx 协议检查失败。'; return 1; }
+  if [[ "$mode" == change-domain && "$target_scheme" != "$initial_scheme" ]]; then
+    err '备份包检查期间目标 Nginx 协议发生变化，已停止导入。'
+    migration_log ERROR "目标 Nginx 协议发生变化；预检=$initial_scheme；复核=$target_scheme"
+    return 1
+  fi
   target_url="${target_scheme}://${target_domain}"
   target_owner="$(stat -c '%u:%g' "$target_wp_root")" || { err '无法读取目标 WordPress Root 属主。'; migration_log ERROR '目标属主检查失败。'; return 1; }
   capture_migration_target_identity "$target_domain" "$target_wp_config" "$target_scheme" "$MIGRATION_SOURCE_TABLE_PREFIX" || {

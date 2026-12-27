@@ -142,6 +142,43 @@ grep -Fq '目标域名不在当前站点列表中' "$fixture/strict-selection"
 selected="$(select_existing_domain < <(printf '%s\n' target.example) 2> "$fixture/domain-selection")"
 [[ "$selected" == target.example ]]
 
+# An unusable target must stop before any archive inspection or write.
+(
+  conf="${NGINX_CONF_DIRS[0]}/target.example.conf"
+  inspect_migration_archive() { touch "$fixture/archive-started"; return 1; }
+  for failure in missing empty wrong-domain no-listen broken tls; do
+    MIGRATION_LOG_DIR="$fixture/logs-$failure"
+    case "$failure" in
+      missing) rm -f "$conf"; reason='未找到目标域名 Nginx 配置' ;;
+      empty) : > "$conf"; reason="目标 Nginx 配置文件为空（0 字节）：$conf" ;;
+      wrong-domain) echo 'server { listen 80; server_name unrelated.example; }' > "$conf"; reason='未找到目标域名 Nginx 配置' ;;
+      no-listen) echo 'server { server_name target.example; }' > "$conf"; reason='无法从 Nginx 配置确定目标协议' ;;
+      broken) echo 'server { listen 80; server_name target.example;' > "$conf"; reason='Nginx server 块无法解析' ;;
+      tls) echo 'server { listen 443 ssl; server_name target.example; }' > "$conf"; reason='HTTPS 配置不完整' ;;
+    esac
+    expect_failure migration_preflight change-domain < <(printf '%s\n' 1 target.example)
+    grep -Fq "$reason" "$fixture/failure-output"
+    grep -Fq "$reason" "$MIGRATION_LOG_DIR"/*.log
+    grep -Fq '数据库已导入=no；文件已替换=no' "$MIGRATION_LOG_DIR"/*.log
+    if grep -Eq '允许继续导入|100% 阶段1/8|阶段2/8' "$fixture/failure-output"; then exit 1; fi
+    [[ ! -e "$fixture/archive-started" ]]
+    diff -r "$fixture/target-before" "$SITE_ROOT/target.example"
+  done
+)
+write_https_nginx target.example
+# A change during extraction must still be detected by the subsequent check.
+(
+  eval "$(declare -f inspect_migration_archive | sed '1s/inspect_migration_archive/original_inspect/')"
+  inspect_migration_archive() {
+    original_inspect "$@" || return 1
+    echo 'server { listen 80; server_name target.example; }' > "${NGINX_CONF_DIRS[0]}/target.example.conf"
+  }
+  expect_failure migration_preflight change-domain < <(printf '%s\n' 1 target.example)
+  grep -Fq '目标 Nginx 协议发生变化' "$fixture/failure-output"
+  diff -r "$fixture/target-before" "$SITE_ROOT/target.example"
+)
+write_https_nginx target.example
+
 # Numeric target selection requires exact full-domain confirmation; direct domain input does not.
 original_revalidate_target_identity="$(declare -f revalidate_migration_target_identity)"
 revalidate_migration_target_identity() {
