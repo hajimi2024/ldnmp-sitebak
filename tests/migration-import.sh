@@ -338,12 +338,64 @@ assert_progress_output "$fixture/keep-auto-output" yes
 grep -Fq '0% 阶段2/8：正在创建同域名 WordPress 站点' "$fixture/keep-auto-output"
 ! grep -Fq 'KPANEL_PROGRESS' "$fixture/keep-auto-output"
 grep -Fq '90% 阶段2/8：同域名 WordPress 站点创建完成，正在核验' "$fixture/keep-auto-output"
-grep -Fq '100% 阶段2/8：同域名目标站点创建与空数据库验证完成' "$fixture/keep-auto-output"
+grep -Fq '100% 阶段2/8：同域名站点、空数据库与 Nginx 验证完成' "$fixture/keep-auto-output"
 [[ $(parse_migration_wp_define "$SITE_ROOT/auto.example/wordpress/wp-config.php" DB_NAME) == auto_example ]]
 auto_log="$(find "$MIGRATION_LOG_DIR" -type f -name '*_import-keep_auto.example-to-auto.example_*.log' -print -quit)"
 [[ -f "$auto_log" ]]
 ! grep -Fq 'must-not-enter-migration-log' "$auto_log"
 [[ -z "$(find "$MIGRATION_TMP_ROOT" -mindepth 1 -print -quit)" ]]
+
+# Reject invalid Nginx before stage 2 completes, even when k reports success.
+(
+  for path in reuse auto; do
+    for fault in missing empty wrong-domain no-listen broken tls; do
+      start_case "keep-$path-$fault"
+      cp "$fixture/keep-auto-success/backups/"*.tar.gz "$BACKUP_DIR/"
+      prepare_mock_k
+      case "$fault" in
+        missing) reason='未找到目标域名 Nginx 配置' ;;
+        empty) reason='目标 Nginx 配置文件为空（0 字节）' ;;
+        wrong-domain) reason='未找到目标域名 Nginx 配置' ;;
+        no-listen) reason='无法从 Nginx 配置确定目标协议' ;;
+        broken) reason='目标域名的 Nginx server 块无法解析' ;;
+        tls) reason='目标域名的 HTTPS 配置不完整' ;;
+      esac
+      cat >> "$mock_k" <<'BADNGINX'
+conf="$AUTO_NGINX_ROOT/$2.conf"
+case "$BAD_NGINX" in
+  missing) rm "$conf" ;;
+  empty) : > "$conf" ;;
+  wrong-domain) echo 'server { listen 80; server_name unrelated.example; }' > "$conf" ;;
+  no-listen) echo 'server { server_name auto.example; }' > "$conf" ;;
+  broken) echo 'server { listen 80; server_name auto.example;' > "$conf" ;;
+  tls) echo 'server { listen 443 ssl; server_name auto.example; }' > "$conf" ;;
+esac
+BADNGINX
+      export BAD_NGINX="$fault"
+      if [[ "$path" == reuse ]]; then
+        KJ_WEB_NONINTERACTIVE=1 "$mock_k" wp auto.example >/dev/null
+      fi
+      rm -f "$AUTO_CALL_FILE"
+      expect_failure migration_preflight keep-domain < <(printf '%s\n' 1 yes)
+      if [[ "$path" == auto ]]; then [[ -s "$AUTO_CALL_FILE" ]]; else [[ ! -e "$AUTO_CALL_FILE" ]]; fi
+      grep -Fq "$reason" "$fixture/failure-output"
+      grep -Fq "阶段2/8 目标 Nginx 预检失败；$reason" "$MIGRATION_LOG_DIR"/*.log
+      grep -Fq '数据库已导入=no；文件已替换=no' "$MIGRATION_LOG_DIR"/*.log
+      if grep -Eq '允许继续导入|100% 阶段2/8|阶段3/8' "$fixture/failure-output"; then exit 1; fi
+      [[ ! -e "$fixture/imported.sql" && ! -e "$fixture/finalize-call" ]]
+      [[ $(< "$SITE_ROOT/auto.example/wordpress/index.php") == 'blank target' ]]
+      [[ -z "$(find "$MIGRATION_TMP_ROOT" -mindepth 1 -print -quit)" ]]
+    done
+  done
+  start_case keep-orphan-conf
+  cp "$fixture/keep-auto-success/backups/"*.tar.gz "$BACKUP_DIR/"
+  prepare_mock_k
+  rm -f "$AUTO_CALL_FILE"
+  : > "${NGINX_CONF_DIRS[0]}/auto.example.conf"
+  expect_failure migration_preflight keep-domain < <(printf '%s\n' 1 yes)
+  grep -Fq '停止自动建站' "$fixture/failure-output"
+  [[ ! -e "$AUTO_CALL_FILE" && ! -s "${NGINX_CONF_DIRS[0]}/auto.example.conf" ]]
+)
 
 # DNS cancellation happens after safe inspection but before k, and SiteBak temporary files are removed.
 start_case keep-dns-cancel

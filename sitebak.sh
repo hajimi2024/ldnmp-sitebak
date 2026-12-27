@@ -2,7 +2,7 @@
 
 set -Eeuo pipefail
 
-VERSION="0.7.63"
+VERSION="0.7.64"
 APP_NAME="LDNMP 单站备份恢复工具"
 
 WEB_ROOT="${SITEBAK_WEB_ROOT:-/home/web}"
@@ -1982,7 +1982,7 @@ detect_target_scheme() {
   return 1
 }
 
-# 换域名时，先检查预建站点。内容搜索无法命中零字节的同名配置。
+# 两种导入模式共用。内容搜索无法命中零字节的同名配置。
 preflight_target_nginx() {
   local domain="$1" dir file
   for dir in "${NGINX_CONF_DIRS[@]}"; do
@@ -1993,6 +1993,19 @@ preflight_target_nginx() {
     fi
   done
   detect_target_scheme "$domain"
+}
+
+migration_check_nginx() {
+  local domain="$1" result_var="$2" result reason
+  # 主进程清除进度行并打印错误，日志中不写入终端控制符。
+  if ! result="$(MIGRATION_PROGRESS_LINE_OPEN=no RED='' RESET='' preflight_target_nginx "$domain" 2>&1)"; then
+    reason="${result#\[ERROR\] }"
+    err "$reason"
+    migration_log ERROR "阶段${MIGRATION_STAGE_INDEX}/8 目标 Nginx 预检失败；$reason"
+    return 1
+  fi
+  printf -v "$result_var" '%s' "$result"
+  migration_log INFO "目标 Nginx 预检通过；目标域名=$domain；协议=$result"
 }
 
 detect_archived_source_scheme() {
@@ -2189,15 +2202,14 @@ run_kejilion_wordpress_create() {
 }
 
 ensure_keep_domain_target() {
-  local domain="$1" command_output="$2" target_dir wp_config nginx_items=() cert_items=() database_status command_path command_status domain_label
+  local domain="$1" command_output="$2" target_dir wp_config dir nginx_items=() cert_items=() database_status command_path command_status domain_label
   domain_label="${CONFIRM_GREEN}< ${domain} >${RESET}"
   target_dir="$(site_path "$domain")"
-  mapfile -t nginx_items < <(find_nginx_files "$domain")
   mapfile -t cert_items < <(find_cert_dirs "$domain")
   wp_config="$(find_wp_config "$target_dir" 2>/dev/null || true)"
 
   if [[ -n "$wp_config" ]]; then
-    ((${#nginx_items[@]} > 0 && ${#cert_items[@]} > 0)) || {
+    ((${#cert_items[@]} > 0)) || {
       err '同域名站点仅存在部分目录、Nginx 或证书资源，请先使用科技 Lion 清理后重试。'
       return 1
     }
@@ -2206,6 +2218,14 @@ ensure_keep_domain_target() {
     return 0
   fi
 
+  # 同名空文件不会被按内容匹配的 find_nginx_files 找到，不能让建站命令覆盖。
+  for dir in "${NGINX_CONF_DIRS[@]}"; do
+    if [[ -e "$dir/$domain.conf" || -L "$dir/$domain.conf" ]]; then
+      err "检测到同域名 Nginx 配置残留，已停止自动建站：$dir/$domain.conf"
+      return 1
+    fi
+  done
+  mapfile -t nginx_items < <(find_nginx_files "$domain")
   if [[ -e "$target_dir" || ${#nginx_items[@]} -gt 0 || ${#cert_items[@]} -gt 0 ]]; then
     err '检测到同域名的残留目录、Nginx 或证书资源，请先使用科技 Lion 清理后重试。'
     return 1
@@ -2238,9 +2258,8 @@ ensure_keep_domain_target() {
   KEJILION_CREATE_FINISHED=yes
   migration_progress_set 90 "同域名 WordPress 站点创建完成，正在核验：${domain_label}" || true
   wp_config="$(find_wp_config "$target_dir" 2>/dev/null || true)"
-  mapfile -t nginx_items < <(find_nginx_files "$domain")
   mapfile -t cert_items < <(find_cert_dirs "$domain")
-  [[ -n "$wp_config" && ${#nginx_items[@]} -gt 0 && ${#cert_items[@]} -gt 0 ]] || {
+  [[ -n "$wp_config" && ${#cert_items[@]} -gt 0 ]] || {
     err '科技 Lion 返回成功，但 WordPress、Nginx 或证书产物不完整；请使用科技 Lion 检查并清理。'
     return 1
   }
@@ -3314,14 +3333,7 @@ migration_preflight() (
     migration_checkpoint 50 "正在检查目标数据库是否为空：$DB_NAME"
     verify_empty_target_database || { migration_log ERROR "目标数据库空库检查失败；目标数据库=$DB_NAME"; return 1; }
     migration_checkpoint 75 '正在检查目标 Nginx 配置与协议'
-    # 只由主进程清除进度行并打印错误，日志中不写入终端控制符。
-    if ! initial_scheme="$(MIGRATION_PROGRESS_LINE_OPEN=no RED='' RESET='' preflight_target_nginx "$target_domain" 2>&1)"; then
-      local reason="${initial_scheme#\[ERROR\] }"
-      err "$reason"
-      migration_log ERROR "阶段1/8 目标 Nginx 预检失败；$reason"
-      return 1
-    fi
-    migration_log INFO "目标 Nginx 预检通过；目标域名=$target_domain；协议=$initial_scheme"
+    migration_check_nginx "$target_domain" initial_scheme || return 1
     migration_empty_site_ok "$target_domain"
     migration_log INFO "已验证目标站点为空站点；目标域名=$target_domain；数据库=$DB_NAME"
     migration_stage_complete '目标站点、空数据库与 Nginx 验证完成'
@@ -3370,11 +3382,13 @@ migration_preflight() (
     if [[ -t 1 && ${TERM:-} != dumb ]]; then
       migration_render_stage_history
     fi
-    migration_stage_begin '同域名目标站点创建与空数据库验证'
+    migration_stage_begin '同域名站点、空数据库与 Nginx 验证'
     ensure_keep_domain_target "$target_domain" "$tmp/kejilion-create.log" || {
       migration_log ERROR '同域名目标站点创建或资源冲突检查失败。'
       return 1
     }
+    migration_stage_status '正在检查目标 Nginx 配置与协议'
+    migration_check_nginx "$target_domain" initial_scheme || return 1
     target_dir="$(site_path "$target_domain")"
     target_wp_config="$(find_wp_config "$target_dir")" || { err '科技 Lion 建站后无法唯一确定目标 WordPress Root。'; migration_log ERROR '建站后目标 WordPress Root 不唯一。'; return 1; }
     validate_migration_target_scope "$target_domain" "$target_wp_config" || { migration_log ERROR '建站后目标 WordPress Root 路径范围检查失败。'; return 1; }
@@ -3391,8 +3405,8 @@ migration_preflight() (
     wait_for_empty_target_database || { migration_log ERROR "建站后目标数据库空库检查失败；目标数据库=$DB_NAME"; return 1; }
     # 交互终端直接由第二阶段完成行报告验证结果，避免在进度行间插入消息。
     if [[ ! -t 1 || ${TERM:-} == dumb ]]; then migration_empty_site_ok "$target_domain"; fi
-    migration_log INFO "科技 Lion 建站后验证通过；域名=$target_domain；WordPress Root=$target_wp_root；数据库=$DB_NAME；Nginx与证书配置存在；数据库零表=yes"
-    migration_stage_complete '同域名目标站点创建与空数据库验证完成'
+    migration_log INFO "同域名目标站点验证通过；域名=$target_domain；WordPress Root=$target_wp_root；数据库=$DB_NAME；Nginx与证书配置存在；数据库零表=yes"
+    migration_stage_complete '同域名站点、空数据库与 Nginx 验证完成'
   fi
 
   case "$mode" in
@@ -3413,8 +3427,8 @@ migration_preflight() (
   fi
 
   target_scheme="$(detect_target_scheme "$target_domain")" || { migration_log ERROR '目标 Nginx 协议检查失败。'; return 1; }
-  if [[ "$mode" == change-domain && "$target_scheme" != "$initial_scheme" ]]; then
-    err '备份包检查期间目标 Nginx 协议发生变化，已停止导入。'
+  if [[ "$target_scheme" != "$initial_scheme" ]]; then
+    err '预检后目标 Nginx 协议发生变化，已停止导入。'
     migration_log ERROR "目标 Nginx 协议发生变化；预检=$initial_scheme；复核=$target_scheme"
     return 1
   fi

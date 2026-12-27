@@ -277,7 +277,7 @@ grep -Fq '请将 < same.example > 的 DNS 解析到当前服务器' "$fixture/ke
 grep -Fq 'IPv4：203.0.113.10' "$fixture/keep-output"
 ! grep -Fq '请输入 yes 确认：' "$fixture/keep-output"
 grep -Fq '100% 阶段1/8：备份包检查完成' "$fixture/keep-output"
-grep -Fq '100% 阶段2/8：同域名目标站点创建与空数据库验证完成' "$fixture/keep-output"
+grep -Fq '100% 阶段2/8：同域名站点、空数据库与 Nginx 验证完成' "$fixture/keep-output"
 [[ $(< "$SITE_ROOT/same.example/index.php") == 'source:same.example' ]]
 [[ $(parse_wp_table_prefix "$SITE_ROOT/same.example/wp-config.php") == source_ ]]
 [[ ! -e "$SITE_ROOT/same.example/outside.keep" ]]
