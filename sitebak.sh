@@ -2,7 +2,7 @@
 
 set -Eeuo pipefail
 
-VERSION="0.7.58"
+VERSION="0.7.59"
 APP_NAME="LDNMP 单站备份恢复工具"
 
 WEB_ROOT="${SITEBAK_WEB_ROOT:-/home/web}"
@@ -3090,40 +3090,69 @@ run_menu_action() {
   fi
 }
 
-resolve_update_url() {
-  local api_url api_response latest_commit
-  if [[ "$UPDATE_URL" == 'https://raw.githubusercontent.com/hajimi2024/ldnmp-sitebak/main/sitebak.sh' ]]; then
-    api_url="https://api.github.com/repos/hajimi2024/ldnmp-sitebak/commits/main?sitebak_nocache=$(date +%s)"
-    api_response="$(curl -fsSL --connect-timeout 15 --max-time 120 -H 'Accept: application/vnd.github+json' "$api_url")" || return 1
-    latest_commit="$(sed -n 's/^[[:space:]]*"sha":[[:space:]]*"\([0-9a-f]\{40\}\)",[[:space:]]*$/\1/p' <<< "$api_response" | head -n 1)"
-    [[ "$latest_commit" =~ ^[0-9a-f]{40}$ ]] || return 1
-    printf 'https://raw.githubusercontent.com/hajimi2024/ldnmp-sitebak/%s/sitebak.sh' "$latest_commit"
-  else
-    printf '%s' "$UPDATE_URL"
+# 安装器和 kk 均可独立运行。两处下载函数由 tests/update-download.sh 比对。
+download_sitebak() {
+  local url="$1" file="$2" commit="${3:-}" attempt detail
+  local repo='hajimi2024/ldnmp-sitebak'
+  local -a options=(-fsSL --connect-timeout 15 --max-time 120)
+  if [[ "$url" != "https://raw.githubusercontent.com/$repo/main/sitebak.sh" ]]; then
+    curl "${options[@]}" "$url" -o "$file" || return 1
+    validate_sitebak "$file" || { printf '[ERROR] 自定义地址返回的脚本无效。\n' >&2; return 1; }
+    return 0
   fi
+
+  if [[ -z "$commit" ]]; then
+    commit="$(curl "${options[@]}" --retry 1 --retry-delay 2 -H 'Accept: application/vnd.github.sha' \
+      "https://api.github.com/repos/$repo/commits/main?sitebak_nocache=$(date +%s)")" || commit=''
+  fi
+  if [[ ! "$commit" =~ ^[0-9a-f]{40}$ ]]; then
+    printf '[ERROR] 无法确认 GitHub main 最新提交，已停止下载。\n' >&2
+    return 1
+  fi
+
+  url="https://raw.githubusercontent.com/$repo/$commit/sitebak.sh"
+  for attempt in 1 2 3; do
+    case "$attempt" in
+      2)
+        printf '[WARN] GitHub Raw 下载或校验失败，2 秒后重试。\n' >&2
+        sleep 2 || return 1
+        ;;
+      3)
+        printf '[INFO] 正在切换至 GitHub API 备用通道。\n' >&2
+        url="https://api.github.com/repos/$repo/contents/sitebak.sh?ref=$commit"
+        options+=(-H 'Accept: application/vnd.github.raw+json')
+        ;;
+    esac
+    : > "$file" || return 1
+    if detail="$(curl "${options[@]}" "$url" -o "$file" 2>&1)"; then
+      if grep -Fxq '  main "$@"' "$file" && validate_sitebak "$file"; then
+        return 0
+      fi
+      detail='脚本内容校验失败'
+    fi
+  done
+  printf '[ERROR] 两个通道均失败，已保留原文件。GitHub API 返回 %s\n' "${detail:-下载失败}" >&2
+  return 1
 }
 
+validate_sitebak() {
+  [[ -s "$1" ]] &&
+    grep -q '^APP_NAME="LDNMP 单站备份恢复工具"$' "$1" &&
+    grep -Eq '^VERSION="[0-9]+\.[0-9]+\.[0-9]+"$' "$1" &&
+    bash -n "$1" 2>/dev/null
+}
+# 下载函数结束
+
 update_self() {
-  need_cmd curl date sed head grep bash install mv mktemp rm
+  need_cmd curl date sed grep bash install mv mktemp rm sleep
   info "正在从 GitHub 更新脚本..."
-  local tmp request_url downloaded_version
-  tmp="$(mktemp)"
-  if ! request_url="$(resolve_update_url)"; then
+  local tmp downloaded_version
+  tmp="$(mktemp)" || return 1
+  if ! download_sitebak "$UPDATE_URL" "$tmp"; then
     rm -f "$tmp"
-    err "无法确认 GitHub main 最新提交，当前脚本未更新。"
     return 1
   fi
-  if ! curl -fsSL --connect-timeout 15 --max-time 120 "$request_url" -o "$tmp"; then
-    rm -f "$tmp"
-    err "下载失败，当前脚本未更新。请检查网络后重试。"
-    return 1
-  fi
-  downloaded_version="$(sed -n 's/^VERSION="\([^"]*\)"/\1/p' "$tmp" | head -n 1)"
-  if [[ ! -s "$tmp" ]] || ! bash -n "$tmp" || ! grep -q '^APP_NAME="LDNMP 单站备份恢复工具"$' "$tmp" || [[ -z "$downloaded_version" ]]; then
-    rm -f "$tmp"
-    err "下载内容不是有效的 sitebak 脚本，当前脚本未更新。"
-    return 1
-  fi
+  downloaded_version="$(sed -n 's/^VERSION="\([^"]*\)"/\1/p' "$tmp")"
   local staged
   staged="$(mktemp "${INSTALL_PATH}.XXXXXX")" || { rm -f "$tmp"; return 1; }
   if ! install -m 0755 "$tmp" "$staged" || ! mv -f "$staged" "$INSTALL_PATH"; then
@@ -3142,7 +3171,6 @@ update_and_reload() {
   status=$?
   set -e
   if ((status != 0)); then
-    err "操作未完成（退出码：$status），请查看上方错误信息。"
     return_to_menu
     return 0
   fi

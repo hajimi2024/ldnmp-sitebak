@@ -8,20 +8,21 @@ export INSTALL_FIXTURE_SOURCE="$project/sitebak.sh"
 export SITEBAK_INSTALL_PATH="$fixture/kk"
 export MOCK_DOWNLOAD=ok
 curl() {
-  local output=''
+  local output='' args="$*"
   if [[ " $* " == *'https://api.github.com/repos/hajimi2024/ldnmp-sitebak/commits/main?'* ]]; then
-    printf '  "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",\n'
+    printf 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n'
     return 0
   fi
   while (($#)); do
     [[ $1 != -o ]] || { output=$2; break; }
     shift
   done
-  # The first curl serves the installer; the second downloads the application.
-  if [[ -z "$output" ]]; then
+  if [[ $args == *'/install.sh'* ]]; then
     [[ $MOCK_DOWNLOAD != bootstrap-failure ]] || return 7
-    cat "${INSTALL_FIXTURE_SOURCE%/*}/install.sh"
+    if [[ $MOCK_DOWNLOAD == fallback && $args == *raw.githubusercontent.com* ]]; then return 22; fi
+    cp "${INSTALL_FIXTURE_SOURCE%/*}/install.sh" "$output"
   else
+    if [[ $MOCK_DOWNLOAD == fallback && $args == *raw.githubusercontent.com* ]]; then return 22; fi
     case "$MOCK_DOWNLOAD" in
       failure) return 22 ;;
       empty) : > "$output" ;;
@@ -31,10 +32,11 @@ curl() {
     esac
   fi
 }
-export -f curl
-command_text="$(sed -n '/^bash <(curl /p' "$project/README.md")"
+sleep() { [[ $1 == 2 ]]; }
+export -f curl sleep
+command_text="$(sed -n '/^($/,/^)$/p' "$project/README.md")"
 [[ -n "$command_text" ]]
-for mode in bootstrap-failure failure empty invalid wrong-file bad-destination ok; do
+for mode in bootstrap-failure failure empty invalid wrong-file bad-destination fallback ok; do
   export MOCK_DOWNLOAD="$mode"
   export SITEBAK_INSTALL_PATH="$fixture/kk"
   printf 'old script\n' > "$SITEBAK_INSTALL_PATH"
@@ -43,7 +45,7 @@ for mode in bootstrap-failure failure empty invalid wrong-file bad-destination o
   bash -c "$command_text" > "$fixture/output" 2>&1
   status=$?
   set -e
-  if [[ $mode == ok ]]; then
+  if [[ $mode == ok || $mode == fallback ]]; then
     [[ $status == 0 && -x "$SITEBAK_INSTALL_PATH" ]]
     cmp "$INSTALL_FIXTURE_SOURCE" "$SITEBAK_INSTALL_PATH"
     grep -q '安装成功' "$fixture/output"

@@ -23,10 +23,23 @@
 ## 首次安装
 
 ```bash
-bash <(curl -fsSL "https://raw.githubusercontent.com/hajimi2024/ldnmp-sitebak/main/install.sh?sitebak_nocache=$(date +%s)" || printf 'exit 1\n')
+(
+  set -e
+  repo=hajimi2024/ldnmp-sitebak
+  api="https://api.github.com/repos/$repo"
+  get() { curl -fsSL --connect-timeout 15 --max-time 120 --retry 1 --retry-delay 2 "$@"; }
+  ref=$(get -H 'Accept: application/vnd.github.sha' "$api/commits/main?sitebak_nocache=$(date +%s)")
+  [[ $ref =~ ^[0-9a-f]{40}$ ]] || { echo '无法确认 GitHub 提交' >&2; exit 1; }
+  tmp=$(mktemp)
+  trap 'rm -f -- "$tmp"' EXIT
+  get "https://raw.githubusercontent.com/$repo/$ref/install.sh" -o "$tmp" ||
+    curl -fsSL --connect-timeout 15 --max-time 120 -H 'Accept: application/vnd.github.raw+json' "$api/contents/install.sh?ref=$ref" -o "$tmp"
+  grep -Fxq '# SiteBak installer end' "$tmp" && bash -n "$tmp" || { echo '安装器校验失败' >&2; exit 1; }
+  bash "$tmp" "$ref"
+)
 ```
 
-在 Linux VPS 的 root 终端执行。安装器会以加粗黄色明确显示成功或失败，并与上方输出隔开；校验或安装失败时保留已安装的脚本。若最前面的安装器下载失败，`curl` 会直接报错并返回非零状态。
+在 Linux VPS 的 root 终端执行。安装器会以加粗黄色明确显示成功或失败，并与上方输出隔开；校验或安装失败时保留已安装的脚本。整段复制到 Bash 即可。安装器和主脚本锁定同一提交，Raw 返回 503 时等待 2 秒重试一次，仍失败则切换至 GitHub API。
 
 ## 使用
 
@@ -77,7 +90,7 @@ kk migrate
 
 [设计背景、迁移逻辑与迭代方向](DESIGN.md) · [站点导入安全设计](docs/MIGRATION.md)
 
-交互菜单选择 `00. 更新脚本` 后会绕过 GitHub Raw 缓存下载、校验并安全替换脚本，成功后自动载入新版菜单。
+菜单 `00` 和 `kk update` 先通过 GitHub API 确认 main 提交。Raw 下载或校验失败时等待 2 秒重试一次，再失败则切换到 GitHub API 获取同一提交。无法确认提交或所有下载均失败时保留原脚本。菜单更新成功后自动重新载入。自定义下载地址只访问指定来源。
 
 ## 默认路径
 
@@ -124,6 +137,7 @@ SITEBAK_BACKUP_DIR=/root/backups kk backup example.com
 
 ## 注意事项
 
+- v0.7.59 加固首次安装及更新。Raw 下载失败后等待 2 秒重试一次，再通过 GitHub API 获取同一提交的脚本。
 - v0.7.58 统一两种导入模式的备份选择页排版，保留域名时提示 DNS 解析和空站点自动创建或复用。
 - v0.7.57 更新更换域名时的备份选择页，说明同服务器和跨服务器均可导入，提示提前创建 WordPress 空站点，无需完成安装向导。
 - v0.7.56 优化导入进度显示。每个阶段只保留一条完成记录，执行中每秒刷新耗时，UTF-8 终端每 100 毫秒切换一帧点阵动画，其他编码回退到 ASCII 动画。百分比按完成节点推进，SQL 读取时优先显示压缩文件的读取比例，命令成功后才显示 100%。无法测量时显示 `--%`。重定向输出保留逐节点记录。

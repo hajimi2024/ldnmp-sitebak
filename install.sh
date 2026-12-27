@@ -3,7 +3,6 @@ set -Eeuo pipefail
 
 INSTALL_PATH="${SITEBAK_INSTALL_PATH:-/usr/local/bin/kk}"
 DOWNLOAD_URL="${SITEBAK_UPDATE_URL:-https://raw.githubusercontent.com/hajimi2024/ldnmp-sitebak/main/sitebak.sh}"
-REQUEST_URL="$DOWNLOAD_URL"
 download=''
 staged=''
 YELLOW=''
@@ -32,33 +31,72 @@ if ((EUID != 0)); then
   exit 1
 fi
 
-for dependency in curl bash grep date sed head mktemp install mv rm; do
+for dependency in curl bash grep date sleep mktemp install mv rm; do
   command -v "$dependency" >/dev/null 2>&1 || {
     printf '缺少安装所需命令：%s\n' "$dependency" >&2
     exit 1
   }
 done
 
-if [[ "$DOWNLOAD_URL" == 'https://raw.githubusercontent.com/hajimi2024/ldnmp-sitebak/main/sitebak.sh' ]]; then
-  api_response="$(curl -fsSL --connect-timeout 15 --max-time 120 -H 'Accept: application/vnd.github+json' \
-    "https://api.github.com/repos/hajimi2024/ldnmp-sitebak/commits/main?sitebak_nocache=$(date +%s)")"
-  latest_commit="$(sed -n 's/^[[:space:]]*"sha":[[:space:]]*"\([0-9a-f]\{40\}\)",[[:space:]]*$/\1/p' <<< "$api_response" | head -n 1)"
-  if [[ ! "$latest_commit" =~ ^[0-9a-f]{40}$ ]]; then
-    printf '无法确认 GitHub main 最新提交，安装已停止。\n' >&2
-    exit 1
+# 安装器和 kk 均可独立运行。两处下载函数由 tests/update-download.sh 比对。
+download_sitebak() {
+  local url="$1" file="$2" commit="${3:-}" attempt detail
+  local repo='hajimi2024/ldnmp-sitebak'
+  local -a options=(-fsSL --connect-timeout 15 --max-time 120)
+  if [[ "$url" != "https://raw.githubusercontent.com/$repo/main/sitebak.sh" ]]; then
+    curl "${options[@]}" "$url" -o "$file" || return 1
+    validate_sitebak "$file" || { printf '[ERROR] 自定义地址返回的脚本无效。\n' >&2; return 1; }
+    return 0
   fi
-  REQUEST_URL="https://raw.githubusercontent.com/hajimi2024/ldnmp-sitebak/${latest_commit}/sitebak.sh"
-fi
+
+  if [[ -z "$commit" ]]; then
+    commit="$(curl "${options[@]}" --retry 1 --retry-delay 2 -H 'Accept: application/vnd.github.sha' \
+      "https://api.github.com/repos/$repo/commits/main?sitebak_nocache=$(date +%s)")" || commit=''
+  fi
+  if [[ ! "$commit" =~ ^[0-9a-f]{40}$ ]]; then
+    printf '[ERROR] 无法确认 GitHub main 最新提交，已停止下载。\n' >&2
+    return 1
+  fi
+
+  url="https://raw.githubusercontent.com/$repo/$commit/sitebak.sh"
+  for attempt in 1 2 3; do
+    case "$attempt" in
+      2)
+        printf '[WARN] GitHub Raw 下载或校验失败，2 秒后重试。\n' >&2
+        sleep 2 || return 1
+        ;;
+      3)
+        printf '[INFO] 正在切换至 GitHub API 备用通道。\n' >&2
+        url="https://api.github.com/repos/$repo/contents/sitebak.sh?ref=$commit"
+        options+=(-H 'Accept: application/vnd.github.raw+json')
+        ;;
+    esac
+    : > "$file" || return 1
+    if detail="$(curl "${options[@]}" "$url" -o "$file" 2>&1)"; then
+      if grep -Fxq '  main "$@"' "$file" && validate_sitebak "$file"; then
+        return 0
+      fi
+      detail='脚本内容校验失败'
+    fi
+  done
+  printf '[ERROR] 两个通道均失败，已保留原文件。GitHub API 返回 %s\n' "${detail:-下载失败}" >&2
+  return 1
+}
+
+validate_sitebak() {
+  [[ -s "$1" ]] &&
+    grep -q '^APP_NAME="LDNMP 单站备份恢复工具"$' "$1" &&
+    grep -Eq '^VERSION="[0-9]+\.[0-9]+\.[0-9]+"$' "$1" &&
+    bash -n "$1" 2>/dev/null
+}
+# 下载函数结束
 
 download="$(mktemp)"
-curl -fsSL --connect-timeout 15 --max-time 120 "$REQUEST_URL" -o "$download"
-if [[ ! -s "$download" ]] || ! bash -n "$download" || ! grep -q '^APP_NAME="LDNMP 单站备份恢复工具"$' "$download"; then
-  printf '下载内容无效，安装已停止。\n' >&2
-  exit 1
-fi
+download_sitebak "$DOWNLOAD_URL" "$download" "${1:-}"
 
 # Replace the installed command only after download and validation succeed.
 staged="$(mktemp "${INSTALL_PATH}.XXXXXX")"
 install -m 0755 "$download" "$staged"
 mv -f -- "$staged" "$INSTALL_PATH"
 [[ -x "$INSTALL_PATH" ]]
+# SiteBak installer end
