@@ -107,11 +107,15 @@ main = read_plain('main-wide').splitlines()
 assert main.count('-' * 56) == 5, main
 operation_index = main.index('    操作')
 assert main[operation_index:operation_index + 3] == ['    操作', '-' * 56, '1.  列出 WordPress 站点                 2.  备份单个站点'], main
-site_import_index = main.index('7.  站点导入 📁')
-assert main[site_import_index - 1:site_import_index + 2] == ['-' * 56, '7.  站点导入 📁', '-' * 56], main
-update_index = main.index('00. 更新脚本 ♻️')
-assert main[update_index - 1:update_index + 2] == ['-' * 56, '00. 更新脚本 ♻️', '-' * 56], main
-assert main[-3:] == ['-' * 56, '0.  退出', '-' * 56], main
+def assert_main_footer(lines, rule):
+    assert lines[-12:] == [
+        rule, '', '7.  站点导入 📁', '',
+        rule, '', '00. 更新脚本 ♻️', '',
+        rule, '0.  退出', rule, '',
+    ], lines
+
+assert_main_footer(main, '-' * 56)
+assert ('-' * 56 + '\n\n请输入你的选择：') in read_plain('routing')
 
 assert_layout('migration-wide', [
     ('1.  导入并更换域名', '2.  导入并保留域名'),
@@ -128,8 +132,8 @@ assert '1.  列出 WordPress 站点\n2.  备份单个站点' in narrow
 assert '2.  备份单个站点\n\n3.  查看备份文件' in narrow
 assert '7.  站点导入 📁\n' in narrow
 assert ('操作\n' + '-' * 56 + '\n1.  列出 WordPress 站点' in narrow), narrow
-assert ('7.  站点导入 📁\n' + '-' * 56 + '\n00. 更新脚本 ♻️\n' +
-        '-' * 56 + '\n0.  退出') in narrow
+assert_main_footer(narrow.splitlines(), '-' * 56)
+assert_main_footer(read_plain('main-32').splitlines(), '-' * 31)
 assert '                 2.  备份单个站点' not in narrow
 
 actions = [line[len('ACTION:'):] for line in
