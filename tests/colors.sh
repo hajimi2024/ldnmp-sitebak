@@ -102,8 +102,8 @@ for number in ('0', '1', '2', '3', '4', '5', '6', '7', '00'):
 for label in ['版本：', '备份目录：', '快照目录：', '日志目录：', '备注：']:
     assert '\x1b[1;33m' + label + '\x1b[0;92m' in colored
 assert '\x1b[1;33m当前服务器：\x1b[1;35m' in colored
-assert '版本：v 0.7.61\n' in plain
-for value in ['v 0.7.61', fixture + '/backups', '/home/sitebak-logs', 'snapshot']:
+assert '版本：v 0.7.62\n' in plain
+for value in ['v 0.7.62', fixture + '/backups', '/home/sitebak-logs', 'snapshot']:
     assert '\x1b[0;92m' + value + '\x1b[0m' in colored
 assert '\x1b[0;92m' + fixture + '/html' + '\x1b[0m' not in colored
 assert '\x1b[1;35m@' in colored
@@ -135,8 +135,8 @@ assert ('\x1b[1;96m请将 \x1b[1;92m< keep.example >\x1b[1;96m 的 DNS 解析到
         in colored)
 assert ('\x1b[1;33m当前服务器：\x1b[1;35m@test-vps 2c4g\x1b[0m  '
         '\x1b[1;33mIPv4：\x1b[1;35m203.0.113.10\x1b[0m') in colored
-assert '\x1b[1;92myes 或回车\x1b[0m  校验 DNS，通过后继续导入' in colored
-assert '其他输入取消本次导入。' in colored
+assert '确认解析已完成，继续导入 \x1b[1;92m【 yes 】\x1b[1;96m： ' in colored
+assert '其他输入取消本次导入。' not in colored
 assert run(terminal=True, NO_COLOR='1') == plain
 assert run(terminal=True, TERM='dumb') == plain
 assert '\nSELECTED_SITE:example.com\n' in colored

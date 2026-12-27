@@ -108,7 +108,7 @@ title_index = migration.index('    站点导入')
 assert migration[title_index + 1] == '-' * 51, migration
 third_index = migration.index('3.  查看最近一次操作日志')
 assert migration[third_index - 1] == '', migration
-assert migration[third_index + 1:third_index + 4] == ['-' * 51, '0.  返回上一级', '-' * 51], migration
+assert migration[third_index + 1:third_index + 5] == ['', '-' * 51, '0.  返回上一级', '-' * 51], migration
 
 narrow = read_plain('main-narrow')
 assert '1.  列出 WordPress 站点\n2.  备份单个站点' in narrow
@@ -134,7 +134,8 @@ for name, title, body in [
     body_index = lines.index(body)
     assert lines[body_index + 1] == '', lines
     assert lines[body_index + 2] == '2. second.example', lines
-    assert lines[body_index + 3:body_index + 6] == [
+    assert lines[body_index + 3:body_index + 7] == [
+        '',
         '-' * size, '0.  返回上一级', '-' * size], lines
 
 restore_lines = read_plain('restore-domain-selection').splitlines()

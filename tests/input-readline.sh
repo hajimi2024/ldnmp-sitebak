@@ -33,7 +33,7 @@ printf '\nCONFIRM:%s\n' "$confirmation"
 ui_confirm_prompt '请输入 yes 确认删除：'
 ui_read deletion
 printf '\nDELETION:%s\n' "$deletion"
-ui_green_input_prompt '请输入：'
+ui_highlight_prompt '确认解析已完成，继续导入 【 yes 】： ' '【 yes 】'
 ui_read dns_confirmation
 printf '\nDNS_CONFIRM:%s\n' "$dns_confirmation"
 ui_prompt $'\n已选择目标站点 < target.example > 请输入完整域名确认：'
@@ -88,6 +88,7 @@ assert 'SNAPSHOT:n' in output, output
 assert 'CONFIRM:ye' in output, output
 assert 'DELETION:y' in output, output
 assert 'DNS_CONFIRM:ye' in output, output
+assert '确认解析已完成，继续导入 \x1b[1;92m【 yes 】\x1b[1;96m： \x1b[1;92myes' in output, output
 assert 'TARGET_CONFIRM:target.exampl' in output, output
 assert '\x1b[1;92myes\x1b[1;96m 确认：\x1b[1;92m' in output, output
 assert '\x1b[1;92myes\x1b[1;96m 确认删除：\x1b[1;92m' in output, output
