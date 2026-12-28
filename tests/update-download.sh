@@ -18,6 +18,18 @@ curl() {
       [[ $args == *'application/vnd.github.sha'* ]] || return 1
       if [[ $scenario == badref ]]; then echo invalid; else echo "$sha"; fi
       return 0 ;;
+    *"api.github.com/repos/hajimi2024/ldnmp-sitebak/contents/sitekit.sh?ref=$sha "*)
+      if [[ $scenario == renamed ]]; then
+        sed 's/^APP_NAME=.*/APP_NAME="LDNMP WordPress 站点管理工具"/' sitebak.sh > "$out"
+        printf 200
+      elif [[ $scenario == corrupt ]]; then
+        printf 'invalid\n' > "$out"
+        printf 200
+      else
+        printf 404
+        return 22
+      fi
+      return 0 ;;
     *"raw.githubusercontent.com/hajimi2024/ldnmp-sitebak/$sha/sitebak.sh "*)
       printf R >> "$fixture/trace"
       case "$scenario" in
@@ -36,7 +48,7 @@ curl() {
   esac
   cp sitebak.sh "$out"
 }
-for scenario in direct retry fallback partial fail invalid badref custom; do
+for scenario in direct retry fallback partial fail invalid badref custom renamed corrupt; do
   UPDATE_URL=$default
   [[ $scenario != custom ]] || UPDATE_URL=https://example.invalid/kk
   : > "$fixture/trace"
@@ -46,13 +58,14 @@ for scenario in direct retry fallback partial fail invalid badref custom; do
   case "$scenario" in
     direct) expected=MR ;;
     retry) expected=MRSR ;;
-    badref) expected=M ;;
+    renamed|corrupt|badref) expected=M ;;
     custom) expected=C ;;
     *) expected=MRSRA ;;
   esac
   [[ $(<"$fixture/trace") == "$expected" ]]
   case "$scenario" in
-    fail|invalid|badref|custom) [[ $rc != 0 && $(<"$INSTALL_PATH") == original ]] ;;
+    renamed) [[ $rc == 0 ]] && grep -Fxq 'APP_NAME="LDNMP WordPress 站点管理工具"' "$INSTALL_PATH" ;;
+    corrupt|fail|invalid|badref|custom) [[ $rc != 0 && $(<"$INSTALL_PATH") == original ]] ;;
     *) [[ $rc == 0 && -x $INSTALL_PATH ]]; cmp sitebak.sh "$INSTALL_PATH" ;;
   esac
 done

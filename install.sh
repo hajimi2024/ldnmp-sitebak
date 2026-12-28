@@ -60,6 +60,19 @@ download_sitebak() {
     return 1
   fi
 
+  # 过渡版本通过同一仓库的 API 查找更名后的入口。优先使用 SiteKit。
+  local http_code
+  http_code="$(curl "${options[@]}" -H 'Accept: application/vnd.github.raw+json' \
+    "https://api.github.com/repos/$repo/contents/sitekit.sh?ref=$commit" \
+    -w '%{http_code}' -o "$file" 2>/dev/null)" || http_code=
+  if [[ "$http_code" == 200 ]]; then
+    if grep -Fxq '  main "$@"' "$file" && validate_sitebak "$file" && grep -Fxq 'APP_NAME="LDNMP WordPress 站点管理工具"' "$file"; then
+      return 0
+    fi
+    printf '%s[ERROR] SiteKit 脚本校验失败，已保留原文件。%s\n' "$BLUE" "$RESET" >&2
+    return 1
+  fi
+  # API 暂不可用时仍可通过原有 Raw 通道下载同一提交中的旧版，禁止跨提交回退。
   url="https://raw.githubusercontent.com/$repo/$commit/sitebak.sh"
   for attempt in 1 2 3; do
     case "$attempt" in
@@ -87,7 +100,7 @@ download_sitebak() {
 
 validate_sitebak() {
   [[ -s "$1" ]] &&
-    grep -q '^APP_NAME="LDNMP 单站备份恢复工具"$' "$1" &&
+    grep -Eq '^APP_NAME="LDNMP (单站备份恢复工具|WordPress 站点管理工具)"$' "$1" &&
     grep -Eq '^VERSION="[0-9]+\.[0-9]+\.[0-9]+"$' "$1" &&
     bash -n "$1" 2>/dev/null
 }
