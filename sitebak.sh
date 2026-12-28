@@ -2,7 +2,7 @@
 
 set -Eeuo pipefail
 
-VERSION="0.7.73"
+VERSION="0.7.74"
 APP_NAME="LDNMP 单站备份恢复工具"
 
 WEB_ROOT="${SITEBAK_WEB_ROOT:-/home/web}"
@@ -60,6 +60,7 @@ CERT_DIRS=(
 
 RED=$'\033[0;31m'
 GREEN=$'\033[1;92m'
+PROGRESS_GREEN=$'\033[0;92m'
 YELLOW=$'\033[0;33m'
 PURPLE=$'\033[1;35m'
 BLUE=$'\033[0;96m'
@@ -72,7 +73,7 @@ NO_UNDERLINE=$'\033[24m'
 LINK_OPEN=''
 LINK_CLOSE=''
 if [[ ${TERM:-} == dumb || -n ${NO_COLOR+x} ]] || [[ ! -t 1 && ! -t 2 ]]; then
-  RED='' GREEN='' YELLOW='' PURPLE='' BLUE='' CYAN='' GRAY='' NUMBER='' BOLD='' RESET='' NO_UNDERLINE=''
+  RED='' GREEN='' PROGRESS_GREEN='' YELLOW='' PURPLE='' BLUE='' CYAN='' GRAY='' NUMBER='' BOLD='' RESET='' NO_UNDERLINE=''
 else
   LINK_OPEN=$'\033]8;;'"$PROJECT_URL"$'\033\\'
   LINK_CLOSE=$'\033]8;;\033\\'
@@ -321,7 +322,7 @@ migration_progress_render() {
   done_part="${done_part// />}"
   pending_part="${pending_part// /.}"
   if [[ -t 1 && ${TERM:-} != dumb ]]; then
-    printf '\r\033[2K%s[%s%s%s%s%s] %s %s%s%s' "$BLUE" "$GREEN" "$done_part" "$GRAY" "$pending_part" "$BLUE" "$label" "$message" "$suffix" "$RESET"
+    printf '\r\033[2K%s[%s%s%s%s%s] %s %s%s%s' "$BLUE" "$PROGRESS_GREEN" "$done_part" "$GRAY" "$pending_part" "$BLUE" "$label" "$message" "$suffix" "$RESET"
     MIGRATION_PROGRESS_LINE_OPEN=yes
   else
     printf '[%s%s] %3d%% %s\n' "$done_part" "$pending_part" "$percent" "$message"

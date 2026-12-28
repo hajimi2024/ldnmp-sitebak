@@ -99,8 +99,9 @@ finally:
     os.close(master)
 assert process.wait() == 0
 output = b''.join(chunks).decode()
-assert '\x1b[1;92m>' in output, output
-assert set(re.findall(r'\x1b\[((?:\d+;)*(?:32|92))m', output)) == {'1;92'}
+assert '\x1b[0;92m>' in output and '\x1b[1;92m>' not in output, output
+assert '\x1b[1;92m[OK] 站点已成功导入' in output, output
+assert set(re.findall(r'\x1b\[((?:\d+;)*(?:32|92))m', output)) == {'0;92', '1;92'}
 assert '\x1b[0;90m' in output, output
 plain = re.sub(r'\x1b\[[0-9;]*[mK]', '', output).replace('\r', '')
 assert '60% 正在解压站点文件' in plain, plain
