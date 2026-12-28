@@ -5,9 +5,11 @@ INSTALL_PATH="${SITEBAK_INSTALL_PATH:-/usr/local/bin/kk}"
 DOWNLOAD_URL="${SITEBAK_UPDATE_URL:-https://raw.githubusercontent.com/hajimi2024/ldnmp-sitebak/main/sitebak.sh}"
 download=''
 staged=''
+BLUE=''
 YELLOW=''
 RESET=''
 if [[ ${TERM:-} != dumb && -z ${NO_COLOR+x} ]] && [[ -t 1 || -t 2 ]]; then
+  BLUE=$'\033[0;96m'
   YELLOW=$'\033[1;33m'
   RESET=$'\033[0m'
 fi
@@ -27,13 +29,13 @@ finish() {
 trap finish EXIT
 
 if ((EUID != 0)); then
-  printf '请使用 root 用户安装。\n' >&2
+  printf '%s请使用 root 用户安装。%s\n' "$BLUE" "$RESET" >&2
   exit 1
 fi
 
 for dependency in curl bash grep date sleep mktemp install mv rm; do
   command -v "$dependency" >/dev/null 2>&1 || {
-    printf '缺少安装所需命令：%s\n' "$dependency" >&2
+    printf '%s缺少安装所需命令：%s%s\n' "$BLUE" "$dependency" "$RESET" >&2
     exit 1
   }
 done
@@ -45,7 +47,7 @@ download_sitebak() {
   local -a options=(-fsSL --connect-timeout 15 --max-time 120)
   if [[ "$url" != "https://raw.githubusercontent.com/$repo/main/sitebak.sh" ]]; then
     curl "${options[@]}" "$url" -o "$file" || return 1
-    validate_sitebak "$file" || { printf '[ERROR] 自定义地址返回的脚本无效。\n' >&2; return 1; }
+    validate_sitebak "$file" || { printf '%s[ERROR] 自定义地址返回的脚本无效。%s\n' "$BLUE" "$RESET" >&2; return 1; }
     return 0
   fi
 
@@ -54,7 +56,7 @@ download_sitebak() {
       "https://api.github.com/repos/$repo/commits/main?sitebak_nocache=$(date +%s)")" || commit=''
   fi
   if [[ ! "$commit" =~ ^[0-9a-f]{40}$ ]]; then
-    printf '[ERROR] 无法确认 GitHub main 最新提交，已停止下载。\n' >&2
+    printf '%s[ERROR] 无法确认 GitHub main 最新提交，已停止下载。%s\n' "$BLUE" "$RESET" >&2
     return 1
   fi
 
@@ -62,11 +64,11 @@ download_sitebak() {
   for attempt in 1 2 3; do
     case "$attempt" in
       2)
-        printf '[WARN] GitHub Raw 下载或校验失败，2 秒后重试。\n' >&2
+        printf '%s[WARN] GitHub Raw 下载或校验失败，2 秒后重试。%s\n' "$BLUE" "$RESET" >&2
         sleep 2 || return 1
         ;;
       3)
-        printf '[INFO] 正在切换至 GitHub API 备用通道。\n' >&2
+        printf '%s[INFO] 正在切换至 GitHub API 备用通道。%s\n' "$BLUE" "$RESET" >&2
         url="https://api.github.com/repos/$repo/contents/sitebak.sh?ref=$commit"
         options+=(-H 'Accept: application/vnd.github.raw+json')
         ;;
@@ -79,7 +81,7 @@ download_sitebak() {
       detail='脚本内容校验失败'
     fi
   done
-  printf '[ERROR] 两个通道均失败，已保留原文件。GitHub API 返回 %s\n' "${detail:-下载失败}" >&2
+  printf '%s[ERROR] 两个通道均失败，已保留原文件。GitHub API 返回 %s%s\n' "$BLUE" "${detail:-下载失败}" "$RESET" >&2
   return 1
 }
 

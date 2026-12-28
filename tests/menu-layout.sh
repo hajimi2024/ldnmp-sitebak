@@ -16,7 +16,7 @@ for cols in 32 58 80 120; do
     render_main_menu
   ) > "$fixture/main-$cols"
 done
-for cols in 32 80; do
+for cols in 32 57 58 59 80; do
   (
     get_public_ipv4() { :; }
     COLUMNS="$cols"
@@ -127,14 +127,14 @@ assert ('-' * 15 + '\n\n请输入你的选择：') in read_plain('routing')
 assert_layout('migration-wide', [
     ('1.  导入并更换域名', '2.  导入并保留域名'),
 ], separator_count=0)
-for cols in (32, 80):
-    rule = '-' * min(cols - 1, 51)
+for cols in (32, 57, 58, 59, 80):
+    rule = '-' * (58 if cols >= 58 else cols - 1)
     choices = ['1.  导入并更换域名', '2.  导入并保留域名']
-    if cols == 80:
+    if cols >= 58:
         choices = [(' ' * 22).join(choices)]
     page = read_plain(f'migration-{cols}').split('GitHub：')[-1].splitlines()
     assert page[2:] == [
-        rule, '', '    站点导入', '', rule, '', *choices, '',
+        rule, '', '站点导入'.rjust((len(rule) - 8) // 2 + 4), '', rule, '', *choices, '',
         '3.  查看最近一次操作日志', '', rule, '', '0.  返回上一级', '',
         '-' * width('0.  返回上一级'), '请输入你的选择：',
     ], page

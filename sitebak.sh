@@ -2,7 +2,7 @@
 
 set -Eeuo pipefail
 
-VERSION="0.7.71"
+VERSION="0.7.72"
 APP_NAME="LDNMP 单站备份恢复工具"
 
 WEB_ROOT="${SITEBAK_WEB_ROOT:-/home/web}"
@@ -42,7 +42,6 @@ MIGRATION_STAGE_START=0
 declare -a MIGRATION_DEFERRED_NOTICES=()
 DB_CLIENT_ANNOUNCED=''
 UI_PENDING_PROMPT=''
-UI_PENDING_INPUT_COLOR=''
 UI_PENDING_CONFIRM=no
 UI_PENDING_HIGHLIGHT=''
 
@@ -107,20 +106,10 @@ err() {
 }
 ui_prompt() {
   UI_PENDING_PROMPT="$1"
-  UI_PENDING_INPUT_COLOR="$NUMBER"
   UI_PENDING_CONFIRM=no
   UI_PENDING_HIGHLIGHT=''
   # 交互终端把完整提示交给 Readline，让它知道提示文本的实际宽度；
   # 否则中文提示后的退格会把已经显示的提示一起重绘掉。
-  if [[ ! -t 0 ]]; then
-    printf '%s%s%s' "$BOLD" "$1" "$NUMBER"
-  fi
-}
-ui_green_input_prompt() {
-  UI_PENDING_PROMPT="$1"
-  UI_PENDING_INPUT_COLOR="$CONFIRM_GREEN"
-  UI_PENDING_CONFIRM=no
-  UI_PENDING_HIGHLIGHT=''
   if [[ ! -t 0 ]]; then
     printf '%s%s%s' "$BOLD" "$1" "$CONFIRM_GREEN"
   fi
@@ -128,18 +117,16 @@ ui_green_input_prompt() {
 ui_highlight_prompt() {
   local prompt="$1" highlight="$2" prefix suffix
   UI_PENDING_PROMPT="$prompt"
-  UI_PENDING_INPUT_COLOR="$CONFIRM_GREEN"
   UI_PENDING_CONFIRM=no
   UI_PENDING_HIGHLIGHT="$highlight"
   if [[ ! -t 0 ]]; then
     prefix="${prompt%%"$highlight"*}"
     suffix="${prompt#*"$highlight"}"
-    printf '%s%s%s%s%s%s' "$BOLD" "$prefix" "$CONFIRM_GREEN" "$highlight" "$BOLD" "$suffix"
+    printf '%s%s%s%s%s%s%s' "$BOLD" "$prefix" "$CONFIRM_GREEN" "$highlight" "$BOLD" "$suffix" "$CONFIRM_GREEN"
   fi
 }
 ui_confirm_prompt() {
   UI_PENDING_PROMPT="$1"
-  UI_PENDING_INPUT_COLOR="$CONFIRM_GREEN"
   UI_PENDING_CONFIRM=yes
   UI_PENDING_HIGHLIGHT=''
   if [[ ! -t 0 ]]; then
@@ -324,7 +311,7 @@ migration_progress_render() {
     done
     message="${message:0:i}"
     if ((bar_width < 4)); then
-      printf '\r\033[2K%.*s' "$((columns - 1))" "$label"
+      printf '\r\033[2K%s%.*s%s' "$BLUE" "$((columns - 1))" "$label" "$RESET"
       MIGRATION_PROGRESS_LINE_OPEN=yes
       return 0
     fi
@@ -336,7 +323,7 @@ migration_progress_render() {
   done_part="${done_part// />}"
   pending_part="${pending_part// /.}"
   if [[ -t 1 && ${TERM:-} != dumb ]]; then
-    printf '\r\033[2K[%s%s%s%s%s] %s %s%s' "$GREEN" "$done_part" "$GRAY" "$pending_part" "$RESET" "$label" "$message" "$suffix"
+    printf '\r\033[2K%s[%s%s%s%s%s] %s %s%s%s' "$BLUE" "$GREEN" "$done_part" "$GRAY" "$pending_part" "$BLUE" "$label" "$message" "$suffix" "$RESET"
     MIGRATION_PROGRESS_LINE_OPEN=yes
   else
     printf '[%s%s] %3d%% %s\n' "$done_part" "$pending_part" "$percent" "$message"
@@ -387,7 +374,7 @@ migration_progress_set() {
 migration_progress_end() {
   migration_tick_stop
   if [[ "$MIGRATION_STAGE_ACTIVE" == yes && -t 1 && ${TERM:-} != dumb ]]; then
-    printf '\r\033[2K阶段%s/8 未完成  %ss\n' "$MIGRATION_STAGE_INDEX" "$((SECONDS - MIGRATION_STAGE_START))"
+    printf '\r\033[2K%s阶段%s/8 未完成  %ss%s\n' "$BLUE" "$MIGRATION_STAGE_INDEX" "$((SECONDS - MIGRATION_STAGE_START))" "$RESET"
     MIGRATION_PROGRESS_LINE_OPEN=no
   fi
   if [[ "$MIGRATION_PROGRESS_LINE_OPEN" == yes ]]; then
@@ -513,16 +500,22 @@ show_recent_migration_log() {
   fi
   info "最近一次操作日志：$latest"
   printf '\n'
+  if [[ -t 1 && -n "$BLUE" ]]; then
+    local status=0
+    printf '%s' "$BLUE"
+    cat -- "$latest" || status=$?
+    printf '%s' "$RESET"
+    return "$status"
+  fi
   cat -- "$latest"
 }
 
 ui_read() {
   local variable="$1" output_fd="${2:-1}" status
-  local prompt="${UI_PENDING_PROMPT:-}" input_color="${UI_PENDING_INPUT_COLOR:-$NUMBER}"
+  local prompt="${UI_PENDING_PROMPT:-}" input_color="$CONFIRM_GREEN"
   local is_confirm="${UI_PENDING_CONFIRM:-no}"
   local highlight="${UI_PENDING_HIGHLIGHT:-}"
   UI_PENDING_PROMPT=''
-  UI_PENDING_INPUT_COLOR=''
   UI_PENDING_CONFIRM=no
   UI_PENDING_HIGHLIGHT=''
   # 交互终端使用 Readline 处理 UTF-8 宽字符，并把提示作为 -p 参数传入；
@@ -562,7 +555,7 @@ menu_invalid_input() {
   local key
   warn "${1:-无效的输入！}"
   [[ -t 0 && -t 1 ]] || return 0
-  printf '按任意键继续...'
+  printf '%s按任意键继续...%s' "$BLUE" "$RESET"
   IFS= read -r -s -n 1 key || :
   printf '\n'
 }
@@ -655,6 +648,7 @@ menu_title() {
 section_separator() {
   case "${1:-menu}" in
     wide) wide_separator ;;
+    migration) migration_menu_separator ;;
     adaptive)
       local columns
       columns="$(terminal_columns)"
@@ -714,16 +708,29 @@ render_snapshot_menu() {
   render_return_section
 }
 
+migration_menu_width() {
+  local cols
+  cols="$(terminal_columns)"
+  # 右栏从第 41 列开始，占 18 格。
+  printf '%d' "$((cols >= 58 ? 58 : cols - 1))"
+}
+
+migration_menu_separator() {
+  printf '%s%.*s%s\n' "$CYAN" "$(migration_menu_width)" '----------------------------------------------------------' "$RESET"
+}
+
 render_migration_menu() {
   menu_row_gap
-  menu_title '站点导入'
+  local width
+  width="$(migration_menu_width)"
+  printf '%s%*s站点导入%s\n' "$BOLD" "$((width > 8 ? (width - 8) / 2 : 0))" '' "$RESET"
   menu_row_gap
-  section_separator adaptive
+  migration_menu_separator
   menu_row_gap
   menu_pair '1.  导入并更换域名' '2.  导入并保留域名' 18
   menu_row_gap
   menu_item '3.  查看最近一次操作日志'; printf '\n'
-  render_return_section adaptive
+  render_return_section migration
 }
 
 header() {
@@ -747,7 +754,7 @@ EOF
   fi
   printf '\n%s版本：%sv %s%s\n' "$NUMBER" "$LIGHT_GREEN" "$VERSION" "$RESET"
   printf '%s备份目录：%s%s%s\n' "$NUMBER" "$LIGHT_GREEN" "$BACKUP_DIR" "$RESET"
-  printf '%s快照目录：%s%s%s  -  %s备注：%ssnapshot%s\n' "$NUMBER" "$LIGHT_GREEN" "$BACKUP_DIR" "$RESET" "$NUMBER" "$LIGHT_GREEN" "$RESET"
+  printf '%s快照目录：%s%s%s  -  %s备注：%ssnapshot%s\n' "$NUMBER" "$LIGHT_GREEN" "$BACKUP_DIR" "$BLUE" "$NUMBER" "$LIGHT_GREEN" "$RESET"
   printf '%s日志目录：%s%s%s\n' "$NUMBER" "$LIGHT_GREEN" "$MIGRATION_LOG_DIR" "$RESET"
   if [[ -n "$homepage_ipv4" ]]; then
     printf '%s当前服务器：%s%s%s  %sIPv4：%s%s%s\n' "$NUMBER" "$PURPLE" "$(get_current_server_label)" "$RESET" "$NUMBER" "$PURPLE" "$homepage_ipv4" "$RESET"
@@ -757,6 +764,8 @@ EOF
   printf '%sGitHub：%s%s%s%s%s%s\n\n' "$NUMBER" "$BLUE" "$NO_UNDERLINE" "$LINK_OPEN" "$PROJECT_URL" "$LINK_CLOSE" "$RESET"
   if [[ ${1:-} == main ]]; then
     main_menu_separator
+  elif [[ ${1:-} == migration ]]; then
+    migration_menu_separator
   else
     section_separator adaptive
   fi
@@ -1009,7 +1018,7 @@ select_existing_domain() {
     fi
     render_return_section adaptive >&2
 
-    ui_green_input_prompt '请输入目标站点编号或域名：' >&2
+    ui_prompt '请输入目标站点编号或域名：' >&2
     ui_read choice 2 || return 1
     [[ "$choice" == 0 ]] && return 1
     if [[ "$choice" =~ ^[0-9]{1,9}$ ]]; then
@@ -1494,7 +1503,7 @@ select_backup() {
     header >&2
     if [[ -n "$intro" ]]; then
       separator=adaptive
-      printf '%s\n\n' "$intro" >&2
+      printf '%s%s%s\n\n' "$BLUE" "$intro" "$RESET" >&2
       printf '%sTips：%s%s\n' "$YELLOW" "$tip" "$RESET" >&2
       section_separator "$separator" >&2
     fi
@@ -2980,7 +2989,7 @@ restore_site() (
           break ;;
         N|n) break ;;
         0) return "${menu_back_status:-0}" ;;
-        *) menu_invalid_input "请输入 Y、n 或 0。"; header; printf "恢复目标：%s\n" "$domain" ;;
+        *) menu_invalid_input "请输入 Y、n 或 0。"; header; printf '%s恢复目标：%s%s\n' "$BLUE" "$domain" "$RESET" ;;
       esac
     done
   fi
@@ -3073,7 +3082,11 @@ list_sites_with_status() {
     if site_database_is_empty "$domain" >/dev/null 2>&1; then
       suffix='（空站点）'
     fi
-    printf '%s%s\n' "$domain" "$suffix"
+    if [[ -t 1 ]]; then
+      printf '%s%s%s%s\n' "$BLUE" "$domain" "$suffix" "$RESET"
+    else
+      printf '%s%s\n' "$domain" "$suffix"
+    fi
     previous="$domain"
   done < <(list_sites_by_creation_array)
 }
@@ -3150,7 +3163,7 @@ download_sitebak() {
   local -a options=(-fsSL --connect-timeout 15 --max-time 120)
   if [[ "$url" != "https://raw.githubusercontent.com/$repo/main/sitebak.sh" ]]; then
     curl "${options[@]}" "$url" -o "$file" || return 1
-    validate_sitebak "$file" || { printf '[ERROR] 自定义地址返回的脚本无效。\n' >&2; return 1; }
+    validate_sitebak "$file" || { printf '%s[ERROR] 自定义地址返回的脚本无效。%s\n' "$BLUE" "$RESET" >&2; return 1; }
     return 0
   fi
 
@@ -3159,7 +3172,7 @@ download_sitebak() {
       "https://api.github.com/repos/$repo/commits/main?sitebak_nocache=$(date +%s)")" || commit=''
   fi
   if [[ ! "$commit" =~ ^[0-9a-f]{40}$ ]]; then
-    printf '[ERROR] 无法确认 GitHub main 最新提交，已停止下载。\n' >&2
+    printf '%s[ERROR] 无法确认 GitHub main 最新提交，已停止下载。%s\n' "$BLUE" "$RESET" >&2
     return 1
   fi
 
@@ -3167,11 +3180,11 @@ download_sitebak() {
   for attempt in 1 2 3; do
     case "$attempt" in
       2)
-        printf '[WARN] GitHub Raw 下载或校验失败，2 秒后重试。\n' >&2
+        printf '%s[WARN] GitHub Raw 下载或校验失败，2 秒后重试。%s\n' "$BLUE" "$RESET" >&2
         sleep 2 || return 1
         ;;
       3)
-        printf '[INFO] 正在切换至 GitHub API 备用通道。\n' >&2
+        printf '%s[INFO] 正在切换至 GitHub API 备用通道。%s\n' "$BLUE" "$RESET" >&2
         url="https://api.github.com/repos/$repo/contents/sitebak.sh?ref=$commit"
         options+=(-H 'Accept: application/vnd.github.raw+json')
         ;;
@@ -3184,7 +3197,7 @@ download_sitebak() {
       detail='脚本内容校验失败'
     fi
   done
-  printf '[ERROR] 两个通道均失败，已保留原文件。GitHub API 返回 %s\n' "${detail:-下载失败}" >&2
+  printf '%s[ERROR] 两个通道均失败，已保留原文件。GitHub API 返回 %s%s\n' "$BLUE" "${detail:-下载失败}" "$RESET" >&2
   return 1
 }
 
@@ -3552,7 +3565,7 @@ migration_preflight() (
   migration_stage_complete '站点配置与目标网址校验完成'
   migration_show_deferred_notices
   ok "✅ 站点 $target_domain 已成功导入。"
-  printf '源站域名：%s\n目标域名：%s\n总计耗时：%s 秒\n' "$MIGRATION_SOURCE_DOMAIN" "$target_domain" "$((SECONDS - migration_start))"
+  printf '%s源站域名：%s\n目标域名：%s\n总计耗时：%s 秒%s\n' "$BLUE" "$MIGRATION_SOURCE_DOMAIN" "$target_domain" "$((SECONDS - migration_start))" "$RESET"
   ok "操作日志已保存：$MIGRATION_LOG_FILE"
   section_separator adaptive
   printf '\n'
@@ -3564,7 +3577,7 @@ migration_preflight() (
 migration_menu() {
   local choice migration_notice=''
   while true; do
-    header
+    header migration
     render_migration_menu
     if [[ -n "$migration_notice" ]]; then
       warn "$migration_notice"
@@ -3605,6 +3618,7 @@ main_menu() {
 }
 
 usage() {
+  if [[ -t 1 ]]; then printf '%s' "$BLUE"; fi
   cat <<EOF
 $APP_NAME v$VERSION
 
@@ -3631,6 +3645,7 @@ $APP_NAME v$VERSION
   SITEBAK_MIGRATION_TMP_ROOT 默认 /tmp
   NO_COLOR              设置后关闭彩色输出
 EOF
+  if [[ -t 1 ]]; then printf '%s' "$RESET"; fi
 }
 
 main() {

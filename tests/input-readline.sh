@@ -56,7 +56,7 @@ chunks = []
 try:
     time.sleep(0.1)
     # 每个输入都先输入内容再退格，验证 Readline 只重绘输入区，不擦除中文提示。
-    os.write(master, 'abc\x7f\x7f\n'.encode())
+    os.write(master, '2bc\x7f\x7f\n'.encode())
     os.write(master, 'rovetree.com\x7f\n'.encode())
     os.write(master, '2\x7f\n'.encode())
     os.write(master, 'backup.tar.gz\x7f\x7f\n'.encode())
@@ -80,7 +80,8 @@ finally:
     os.close(master)
 assert process.wait() == 0
 output = b''.join(chunks).decode(errors='replace')
-assert 'VALUE:a' in output, output
+assert 'VALUE:2' in output, output
+assert '请输入你的选择：\x1b[1;92m2' in output, output
 assert 'DOMAIN:rovetree.co' in output, output
 assert 'TARGET:' in output, output
 assert 'FILE:backup.tar.' in output, output
@@ -100,7 +101,7 @@ for prompt in [
     '恢复前是否创建完整快照（包含数据库）？[Y/n，0 返回] ',
     '已选择目标站点 < target.example > 请输入完整域名确认：',
 ]:
-    assert prompt in output, (prompt, output)
+    assert prompt + '\x1b[1;92m' in output, (prompt, output)
 PY
 
 printf 'PASS: Readline keeps all menu, domain, file, snapshot, confirmation and target prompts intact while editing input\n'
