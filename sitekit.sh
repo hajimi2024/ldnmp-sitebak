@@ -2,7 +2,7 @@
 
 set -Eeuo pipefail
 
-VERSION="0.8.1"
+VERSION="1.0.0"
 APP_NAME="LDNMP WordPress 站点管理工具"
 
 WEB_ROOT="${SITEKIT_WEB_ROOT:-${SITEBAK_WEB_ROOT:-/home/web}}"
