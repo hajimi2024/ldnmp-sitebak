@@ -100,12 +100,12 @@ for intro, tip in [
 for number in ('0', '1', '2', '3', '4', '5', '6', '7', '00'):
     assert f'\x1b[1;33m{number}.\x1b[0;96m' in colored
 for label in ['版本：', '备份目录：', '快照目录：', '日志目录：', '备注：']:
-    assert '\x1b[1;33m' + label + '\x1b[0;92m' in colored
+    assert '\x1b[1;33m' + label + '\x1b[1;92m' in colored
 assert '\x1b[1;33m当前服务器：\x1b[1;35m' in colored
-assert '版本：v 0.7.72\n' in plain
-for value in ['v 0.7.72', fixture + '/backups', '/home/sitebak-logs', 'snapshot']:
-    assert '\x1b[0;92m' + value + '\x1b[0m' in colored
-assert '\x1b[0;92m' + fixture + '/html' + '\x1b[0m' not in colored
+assert '版本：v 0.7.73\n' in plain
+for value in ['v 0.7.73', fixture + '/backups', '/home/sitebak-logs', 'snapshot']:
+    assert '\x1b[1;92m' + value + '\x1b[0m' in colored
+assert '\x1b[1;92m' + fixture + '/html' + '\x1b[0m' not in colored
 assert '\x1b[1;35m@' in colored
 assert '-' * 51 in plain
 assert '\x1b[1;96m    操作\x1b[0m' in colored
@@ -116,7 +116,7 @@ assert ('\x1b[0;96m\x1b[24m\x1b]8;;' + project_url + '\x1b\\' + project_url
         + '\x1b]8;;\x1b\\\x1b[0m') in colored
 assert project_url in plain
 assert '\x1b[0;96m  -  \x1b[1;33m备注：' in colored
-for code, message in [('96', '[INFO] Reading files'), ('32', '[OK] Completed'),
+for code, message in [('96', '[INFO] Reading files'),
                       ('33', '[WARN] Overwrite confirmation'), ('31', '[ERROR] Failed')]:
     assert '\x1b[0;' + code + 'm' + message + '\x1b[0m' in colored
 divider_count = colored.count('\x1b[1;96m' + '-' * 38 + '\x1b[0m\n')
@@ -130,8 +130,9 @@ assert ('\x1b[1;96m\n已选择目标站点 \x1b[1;92m< new.example >'
         '\x1b[1;96m 请输入完整域名确认：') in colored
 assert '\x1b[1;96m请输入目标站点编号或域名：\x1b[1;92m' in colored
 assert '\x1b[1;92m（空站点）\x1b[0m' in colored
-assert ('\x1b[0;32m[OK] ✅ 已验证目标站点 \x1b[1;92m< new.example >'
-        '\x1b[0;32m 为空站点，允许继续导入。\x1b[0m') in colored
+assert '\x1b[1;92m[OK] Completed\x1b[0m' in colored
+assert '\x1b[1;92m[OK] ✅ 已验证目标站点 < new.example > 为空站点，允许继续导入。\x1b[0m' in colored
+assert set(re.findall(r'\x1b\[((?:\d+;)*(?:32|92))m', colored)) == {'1;92'}
 assert ('\x1b[1;96m请将 \x1b[1;92m< keep.example >\x1b[1;96m 的 DNS 解析到当前服务器。\x1b[0m'
         in colored)
 assert ('\x1b[1;33m当前服务器：\x1b[1;35m@test-vps 2c4g\x1b[0m  '

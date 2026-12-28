@@ -2,7 +2,7 @@
 
 set -Eeuo pipefail
 
-VERSION="0.7.72"
+VERSION="0.7.73"
 APP_NAME="LDNMP 单站备份恢复工具"
 
 WEB_ROOT="${SITEBAK_WEB_ROOT:-/home/web}"
@@ -59,9 +59,7 @@ CERT_DIRS=(
 )
 
 RED=$'\033[0;31m'
-GREEN=$'\033[0;32m'
-LIGHT_GREEN=$'\033[0;92m'
-CONFIRM_GREEN=$'\033[1;92m'
+GREEN=$'\033[1;92m'
 YELLOW=$'\033[0;33m'
 PURPLE=$'\033[1;35m'
 BLUE=$'\033[0;96m'
@@ -74,7 +72,7 @@ NO_UNDERLINE=$'\033[24m'
 LINK_OPEN=''
 LINK_CLOSE=''
 if [[ ${TERM:-} == dumb || -n ${NO_COLOR+x} ]] || [[ ! -t 1 && ! -t 2 ]]; then
-  RED='' GREEN='' LIGHT_GREEN='' CONFIRM_GREEN='' YELLOW='' PURPLE='' BLUE='' CYAN='' GRAY='' NUMBER='' BOLD='' RESET='' NO_UNDERLINE=''
+  RED='' GREEN='' YELLOW='' PURPLE='' BLUE='' CYAN='' GRAY='' NUMBER='' BOLD='' RESET='' NO_UNDERLINE=''
 else
   LINK_OPEN=$'\033]8;;'"$PROJECT_URL"$'\033\\'
   LINK_CLOSE=$'\033]8;;\033\\'
@@ -111,7 +109,7 @@ ui_prompt() {
   # 交互终端把完整提示交给 Readline，让它知道提示文本的实际宽度；
   # 否则中文提示后的退格会把已经显示的提示一起重绘掉。
   if [[ ! -t 0 ]]; then
-    printf '%s%s%s' "$BOLD" "$1" "$CONFIRM_GREEN"
+    printf '%s%s%s' "$BOLD" "$1" "$GREEN"
   fi
 }
 ui_highlight_prompt() {
@@ -122,7 +120,7 @@ ui_highlight_prompt() {
   if [[ ! -t 0 ]]; then
     prefix="${prompt%%"$highlight"*}"
     suffix="${prompt#*"$highlight"}"
-    printf '%s%s%s%s%s%s%s' "$BOLD" "$prefix" "$CONFIRM_GREEN" "$highlight" "$BOLD" "$suffix" "$CONFIRM_GREEN"
+    printf '%s%s%s%s%s%s%s' "$BOLD" "$prefix" "$GREEN" "$highlight" "$BOLD" "$suffix" "$GREEN"
   fi
 }
 ui_confirm_prompt() {
@@ -131,7 +129,7 @@ ui_confirm_prompt() {
   UI_PENDING_HIGHLIGHT=''
   if [[ ! -t 0 ]]; then
     local prefix="${1%%yes*}" suffix="${1#*yes}"
-    printf '%s%s%s%s%s%s%s' "$BOLD" "$prefix" "$CONFIRM_GREEN" 'yes' "$BOLD" "$suffix" "$CONFIRM_GREEN"
+    printf '%s%s%s%s%s%s%s' "$BOLD" "$prefix" "$GREEN" 'yes' "$BOLD" "$suffix" "$GREEN"
   fi
 }
 
@@ -512,7 +510,7 @@ show_recent_migration_log() {
 
 ui_read() {
   local variable="$1" output_fd="${2:-1}" status
-  local prompt="${UI_PENDING_PROMPT:-}" input_color="$CONFIRM_GREEN"
+  local prompt="${UI_PENDING_PROMPT:-}" input_color="$GREEN"
   local is_confirm="${UI_PENDING_CONFIRM:-no}"
   local highlight="${UI_PENDING_HIGHLIGHT:-}"
   UI_PENDING_PROMPT=''
@@ -526,10 +524,10 @@ ui_read() {
       # \001/\002 标记 ANSI 控制序列为不可见字符，避免光标定位偏移。
       if [[ -n "$highlight" && "$prompt" == *"$highlight"* ]]; then
         local prefix="${prompt%%"$highlight"*}" suffix="${prompt#*"$highlight"}"
-        readline_prompt=$'\001'"$BOLD"$'\002'"$prefix"$'\001'"$CONFIRM_GREEN"$'\002'"$highlight"$'\001'"$BOLD"$'\002'"$suffix"$'\001'"$input_color"$'\002'
+        readline_prompt=$'\001'"$BOLD"$'\002'"$prefix"$'\001'"$GREEN"$'\002'"$highlight"$'\001'"$BOLD"$'\002'"$suffix"$'\001'"$input_color"$'\002'
       elif [[ "$is_confirm" == yes && "$prompt" == *yes* ]]; then
         local prefix="${prompt%%yes*}" suffix="${prompt#*yes}"
-        readline_prompt=$'\001'"$BOLD"$'\002'"$prefix"$'\001'"$CONFIRM_GREEN"$'\002'yes$'\001'"$BOLD"$'\002'"$suffix"$'\001'"$input_color"$'\002'
+        readline_prompt=$'\001'"$BOLD"$'\002'"$prefix"$'\001'"$GREEN"$'\002'yes$'\001'"$BOLD"$'\002'"$suffix"$'\001'"$input_color"$'\002'
       else
         readline_prompt=$'\001'"$BOLD"$'\002'"$prompt"$'\001'"$input_color"$'\002'
       fi
@@ -752,10 +750,10 @@ EOF
   else
     printf 'LDNMP\n%s----------------\n单站备份恢复工具\n----------------%s\n' "$BOLD" "$RESET"
   fi
-  printf '\n%s版本：%sv %s%s\n' "$NUMBER" "$LIGHT_GREEN" "$VERSION" "$RESET"
-  printf '%s备份目录：%s%s%s\n' "$NUMBER" "$LIGHT_GREEN" "$BACKUP_DIR" "$RESET"
-  printf '%s快照目录：%s%s%s  -  %s备注：%ssnapshot%s\n' "$NUMBER" "$LIGHT_GREEN" "$BACKUP_DIR" "$BLUE" "$NUMBER" "$LIGHT_GREEN" "$RESET"
-  printf '%s日志目录：%s%s%s\n' "$NUMBER" "$LIGHT_GREEN" "$MIGRATION_LOG_DIR" "$RESET"
+  printf '\n%s版本：%sv %s%s\n' "$NUMBER" "$GREEN" "$VERSION" "$RESET"
+  printf '%s备份目录：%s%s%s\n' "$NUMBER" "$GREEN" "$BACKUP_DIR" "$RESET"
+  printf '%s快照目录：%s%s%s  -  %s备注：%ssnapshot%s\n' "$NUMBER" "$GREEN" "$BACKUP_DIR" "$BLUE" "$NUMBER" "$GREEN" "$RESET"
+  printf '%s日志目录：%s%s%s\n' "$NUMBER" "$GREEN" "$MIGRATION_LOG_DIR" "$RESET"
   if [[ -n "$homepage_ipv4" ]]; then
     printf '%s当前服务器：%s%s%s  %sIPv4：%s%s%s\n' "$NUMBER" "$PURPLE" "$(get_current_server_label)" "$RESET" "$NUMBER" "$PURPLE" "$homepage_ipv4" "$RESET"
   else
@@ -963,7 +961,7 @@ select_domain() {
         domain="${sites[$i]}"
         suffix=''
         if site_database_is_empty "$domain" >/dev/null 2>&1; then
-          suffix="${CONFIRM_GREEN}（空站点）${RESET}"
+          suffix="${GREEN}（空站点）${RESET}"
         fi
         printf '%s%d.%s %s%s%s\n' "$NUMBER" "$((i + 1))" "$BLUE" "$domain" "$suffix" "$RESET" >&2
         ((i + 1 < ${#sites[@]})) && printf '\n' >&2
@@ -1055,7 +1053,7 @@ select_existing_domain() {
 
 migration_empty_site_ok() {
   local domain="$1"
-  ok "✅ 已验证目标站点 ${CONFIRM_GREEN}< ${domain} >${GREEN} 为空站点，允许继续导入。"
+  ok "✅ 已验证目标站点 < ${domain} > 为空站点，允许继续导入。"
 }
 
 confirm_numeric_target_domain() {
@@ -1884,7 +1882,7 @@ verify_empty_target_database() {
 
 wait_for_empty_target_database() {
   local initial_wait="${SITEBAK_DB_READY_INITIAL_WAIT:-5}" interval="${SITEBAK_DB_READY_INTERVAL:-3}" max_retries="${SITEBAK_DB_READY_RETRIES:-10}" retry=0
-  local domain_label="${CONFIRM_GREEN}< ${MIGRATION_SOURCE_DOMAIN:-目标站点} >${RESET}"
+  local domain_label="${GREEN}< ${MIGRATION_SOURCE_DOMAIN:-目标站点} >${RESET}"
   migration_stage_status "正在等待同域名目标数据库就绪：${domain_label}"
   sleep "$initial_wait"
   while true; do
@@ -2162,7 +2160,7 @@ confirm_keep_domain_dns() {
     migration_prepare_confirmation_layout
     section_separator adaptive
   fi
-  printf '%s请将 %s< %s >%s 的 DNS 解析到当前服务器。%s\n\n' "$BOLD" "$CONFIRM_GREEN" "$domain" "$BOLD" "$RESET"
+  printf '%s请将 %s< %s >%s 的 DNS 解析到当前服务器。%s\n\n' "$BOLD" "$GREEN" "$domain" "$BOLD" "$RESET"
   printf '%s当前服务器：%s%s%s  %sIPv4：%s%s%s\n' "$NUMBER" "$PURPLE" "$server_label" "$RESET" "$NUMBER" "$PURPLE" "$public_ipv4" "$RESET"
   render_return_section adaptive
   ui_highlight_prompt '确认解析已完成，继续导入 【 yes 】： ' '【 yes 】'
@@ -2232,7 +2230,7 @@ run_kejilion_wordpress_create() {
 
 ensure_keep_domain_target() {
   local domain="$1" command_output="$2" target_dir wp_config dir nginx_items=() cert_items=() database_status command_path command_status domain_label
-  domain_label="${CONFIRM_GREEN}< ${domain} >${RESET}"
+  domain_label="${GREEN}< ${domain} >${RESET}"
   target_dir="$(site_path "$domain")"
   mapfile -t cert_items < <(find_cert_dirs "$domain")
   wp_config="$(find_wp_config "$target_dir" 2>/dev/null || true)"
@@ -2416,7 +2414,7 @@ confirm_target_operation() {
     printf '%s备份文件：%s%s%s\n\n' "$NUMBER" "$BLUE" "${archive##*/}" "$RESET"
     case "$operation" in
       change-domain|keep-domain)
-        printf '%s🚨 警告：即将为 %s< %s >%s 注入站点文件 & 数据库。%s\n\n' "$RED" "$CONFIRM_GREEN" "$target_domain" "$RED" "$RESET"
+        printf '%s🚨 警告：即将为 %s< %s >%s 注入站点文件 & 数据库。%s\n\n' "$RED" "$GREEN" "$target_domain" "$RED" "$RESET"
         ;;
       *)
         printf '%s🚨 警告：即将写入目标网站文件及数据库。%s\n\n' "$RED" "$RESET"
@@ -3060,7 +3058,7 @@ show_sites() {
       domain="${sites[$i]}"
       suffix=''
       if site_database_is_empty "$domain" >/dev/null 2>&1; then
-        suffix="${CONFIRM_GREEN}（空站点）${RESET}"
+        suffix="${GREEN}（空站点）${RESET}"
       else
         status=$?
         ((status == 2)) && ((unknown_count += 1))
