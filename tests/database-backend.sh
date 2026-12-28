@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-source "$(dirname "$0")/../sitebak.sh"
+source "$(dirname "$0")/../sitekit.sh"
 fixture="$(mktemp -d)"
 trap 'rm -rf -- "$fixture"' EXIT
 SITE_ROOT="$fixture/html"
@@ -106,10 +106,10 @@ grep -q 'SELECT 1;' "$fixture/imported.sql"
 DB_HOST=mysql:3307
 prepare_db_client mysql
 [[ " ${DB_CONNECT_ARGS[*]} " == *' -P 3307 '* ]]
-SITEBAK_DB_CONTAINER=custom-db
+SITEKIT_DB_CONTAINER=custom-db
 prepare_db_client mysql
 [[ $DB_CONTAINER == custom-db ]]
-unset SITEBAK_DB_CONTAINER
+unset SITEKIT_DB_CONTAINER
 DB_HOST=mysql
 MOCK_STATE=false
 expect_failure prepare_db_client dump
@@ -122,7 +122,7 @@ mkdir -p "$SITE_ROOT/example.com/wordpress" "$BACKUP_DIR" "$fixture/conf"
 printf "<?php\ndefine('DB_NAME', 'fixture_db');\ndefine('DB_USER', 'fixture_user');\ndefine('DB_PASSWORD', 'fixture secret \$ with spaces');\ndefine('DB_HOST', 'mysql');\n\$table_prefix = 'wp_';\n" > "$SITE_ROOT/example.com/wordpress/wp-config.php"
 printf 'server { listen 80; server_name example.com; }\n' > "$fixture/conf/example.com.conf"
 printf 'site content\n' > "$SITE_ROOT/example.com/wordpress/index.php"
-if [[ "${SITEBAK_TEST_OWNERSHIP:-0}" == 1 ]]; then
+if [[ "${SITEKIT_TEST_OWNERSHIP:-0}" == 1 ]]; then
   [[ $EUID == 0 ]] || { printf 'Ownership test requires root\n' >&2; exit 1; }
   chmod 755 "$fixture" "$SITE_ROOT" "$SITE_ROOT/example.com"
   mkdir -p "$SITE_ROOT/example.com/wordpress/wp-content/uploads"
@@ -161,7 +161,7 @@ grep -qF "$MOCK_STDERR" "$fixture/extracted/meta/database-stderr.log"
 gzip -dc "$fixture/extracted/database/fixture_db.sql.gz" | grep -q 'CREATE TABLE'
 tar -tzf "$fixture/extracted/files/site-files.tar.gz" | grep -q 'wordpress/wp-config.php'
 printf 'current content\n' > "$SITE_ROOT/example.com/wordpress/index.php"
-if [[ "${SITEBAK_TEST_OWNERSHIP:-0}" == 1 ]]; then
+if [[ "${SITEKIT_TEST_OWNERSHIP:-0}" == 1 ]]; then
   chown -R 1000:1000 "$SITE_ROOT/example.com"
 fi
 MOCK_CONNECT_STATUS=1
@@ -170,7 +170,7 @@ expect_failure restore_site "${archives[0]}"
 MOCK_CONNECT_STATUS=0
 restore_site "${archives[0]}" < <(printf 'yes\nn\n') > "$fixture/restore.log"
 [[ $(< "$SITE_ROOT/example.com/wordpress/index.php") == 'site content' ]]
-if [[ "${SITEBAK_TEST_OWNERSHIP:-0}" == 1 ]]; then
+if [[ "${SITEKIT_TEST_OWNERSHIP:-0}" == 1 ]]; then
   find "$SITE_ROOT/example.com" -printf '%P %U:%G %m %y %l\n' | sort > "$fixture/restored-permissions"
   diff -u "$fixture/expected-permissions" "$fixture/restored-permissions"
   setpriv --reuid=82 --regid=82 --clear-groups sh -c 'test -r "$1/wordpress/wp-config.php" && touch "$1/wordpress/wp-content/uploads/write-test" && ! test -r "$1/root-only.txt"' sh "$SITE_ROOT/example.com"

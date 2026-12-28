@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 export NO_COLOR=1
-export SITEBAK_PUBLIC_IPV4=203.0.113.10
-export SITEBAK_DB_READY_TIMEOUT=0
-source "$(dirname "$0")/../sitebak.sh"
+export SITEKIT_PUBLIC_IPV4=203.0.113.10
+export SITEKIT_DB_READY_TIMEOUT=0
+source "$(dirname "$0")/../sitekit.sh"
 
 fixture="$(mktemp -d)"
 trap 'rm -rf -- "$fixture"' EXIT
@@ -102,7 +102,7 @@ expect_failure() {
   [[ $status -ne 0 ]]
 }
 
-# Build a real ordinary SiteBak archive with a direct source WordPress Root.
+# Build a real ordinary SiteKit archive with a direct source WordPress Root.
 write_https_nginx source.example
 create_source_backup source.example direct source_db
 archive="$BACKUP_DIR/source.example_${fixture_stamp}.tar.gz"
@@ -397,6 +397,21 @@ ln -s "$fixture/outside-wordpress/wp-config.php" "$SITE_ROOT/escaped.example/wp-
 expect_failure validate_migration_target_scope escaped.example "$SITE_ROOT/escaped.example/wp-config.php"
 grep -Fq '超出所选域名目录' "$fixture/failure-output"
 
+# Accept legacy SiteBak manifests while still rejecting unknown producers.
+(
+  mkdir -p "$fixture/legacy"
+  tar -xzf "$archive" -C "$fixture/legacy"
+  legacy="$fixture/source.example_20261026_125900.tar.gz"
+  sed -i 's/"tool": "sitekit"/"tool": "sitebak"/' "$fixture/legacy/manifest.json"
+  grep -Fq '"tool": "sitebak"' "$fixture/legacy/manifest.json"
+  tar -czf "$legacy" -C "$fixture/legacy" .
+  inspect_migration_archive "$legacy" "$fixture/legacy-package" "$fixture/legacy-site"
+  sed -i 's/"tool": "sitebak"/"tool": "unknown"/' "$fixture/legacy/manifest.json"
+  tar -czf "$legacy" -C "$fixture/legacy" .
+  expect_failure inspect_migration_archive "$legacy" "$fixture/unknown-package" "$fixture/unknown-site"
+  grep -Fq '不是 SiteKit 普通备份' "$fixture/failure-output"
+)
+
 # A snapshot manifest disguised with a normal filename is rejected.
 mkdir -p "$fixture/disguised"
 tar -xzf "$archive" -C "$fixture/disguised"
@@ -404,7 +419,7 @@ sed -i 's/"archive_type": "backup"/"archive_type": "snapshot"/' "$fixture/disgui
 disguised="$fixture/source.example_20261026_130000.tar.gz"
 tar -czf "$disguised" -C "$fixture/disguised" .
 expect_failure inspect_migration_archive "$disguised" "$fixture/disguised-package" "$fixture/disguised-site"
-grep -Fq '不是 SiteBak 普通备份' "$fixture/failure-output"
+grep -Fq '不是 SiteKit 普通备份' "$fixture/failure-output"
 
 rm -rf -- "$fixture/disguised" "$fixture/disguised-package" "$fixture/disguised-site"
 mkdir -p "$fixture/disguised"

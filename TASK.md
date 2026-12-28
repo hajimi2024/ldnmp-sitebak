@@ -91,7 +91,7 @@ example.com_20260912_153000.tar.gz
 
 ## 开源交付物
 
-- `sitebak.sh`
+- `sitekit.sh`
 - `README.md`
 - `docs/INSTALL.md`
 - `docs/USAGE.md`

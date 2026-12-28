@@ -1,8 +1,17 @@
-# ldnmp-sitebak
+# SiteKit · LDNMP WordPress 站点管理工具
 
-`ldnmp-sitebak` 是一个面向 LDNMP/科技 LION 常见服务器结构的 WordPress 单站点备份恢复脚本。
+`ldnmp-sitekit` 是一个面向 LDNMP/科技 LION 常见服务器结构的 WordPress 单站点备份恢复脚本。
 
 它的目标很简单：当一台 VPS 上有多个 WordPress 站点时，不再只能把整个 `/home/web` 全站打成一个包，而是可以按域名单独备份、单独恢复。
+
+## 从 SiteBak 升级
+
+启动命令仍为 `kk`。已安装 v0.7.75 的设备可用 `kk → 00` 更新。更早版本如无法在线更新，使用下方安装命令重新安装。建议先升级所有参与迁移的服务器，再生成新备份。
+
+- SiteKit 可读取 SiteBak 的普通备份和完整快照。旧脚本不能读取新生成的 `sitekit` 格式标识，请保留升级前的备份。
+- 新日志默认写入 `/home/sitekit-logs`，同时可查阅 `/home/sitebak-logs` 和 `/var/log/sitebak` 的旧日志。旧文件不会被移动或删除。
+- 同名环境变量优先使用非空的 `SITEKIT_*` 值，未设置时兼容 `SITEBAK_*`。自定义更新地址请指向新版脚本。
+- [SiteBak v0.7.74 更名前源码存档](https://github.com/hajimi2024/ldnmp-sitekit/releases/tag/v0.7.74)。回退脚本不会回滚网站数据。
 
 ## 功能
 
@@ -25,16 +34,16 @@
 ```bash
 (
   set -e
-  repo=hajimi2024/ldnmp-sitebak
+  repo=hajimi2024/ldnmp-sitekit
   api="https://api.github.com/repos/$repo"
   get() { curl -fsSL --connect-timeout 15 --max-time 120 --retry 1 --retry-delay 2 "$@"; }
-  ref=$(get -H 'Accept: application/vnd.github.sha' "$api/commits/main?sitebak_nocache=$(date +%s)")
+  ref=$(get -H 'Accept: application/vnd.github.sha' "$api/commits/main?sitekit_nocache=$(date +%s)")
   [[ $ref =~ ^[0-9a-f]{40}$ ]] || { echo '无法确认 GitHub 提交' >&2; exit 1; }
   tmp=$(mktemp)
   trap 'rm -f -- "$tmp"' EXIT
   get "https://raw.githubusercontent.com/$repo/$ref/install.sh" -o "$tmp" ||
     curl -fsSL --connect-timeout 15 --max-time 120 -H 'Accept: application/vnd.github.raw+json' "$api/contents/install.sh?ref=$ref" -o "$tmp"
-  grep -Fxq '# SiteBak installer end' "$tmp" && bash -n "$tmp" || { echo '安装器校验失败' >&2; exit 1; }
+  grep -Fxq '# SiteKit installer end' "$tmp" && bash -n "$tmp" || { echo '安装器校验失败' >&2; exit 1; }
   bash "$tmp" "$ref"
 )
 ```
@@ -108,7 +117,7 @@ SSL 证书：/home/web/certs
 如需覆盖默认路径，可以使用环境变量：
 
 ```bash
-SITEBAK_BACKUP_DIR=/root/backups kk backup example.com
+SITEKIT_BACKUP_DIR=/root/backups kk backup example.com
 ```
 
 ## 备份包结构
@@ -133,7 +142,7 @@ SITEBAK_BACKUP_DIR=/root/backups kk backup example.com
     └── restore-notes.txt
 ```
 
-默认备份目录是 `/home`；如使用 `SITEBAK_BACKUP_DIR` 覆盖，压缩包会保存到指定目录。内部临时文件不会作为独立备份文件长期保留。
+默认备份目录是 `/home`；如使用 `SITEKIT_BACKUP_DIR` 覆盖，压缩包会保存到指定目录。内部临时文件不会作为独立备份文件长期保留。
 
 ## 注意事项
 
@@ -253,7 +262,7 @@ SITEBAK_BACKUP_DIR=/root/backups kk backup example.com
 - v0.1.5：检测客户端支持情况，关闭单站备份中的服务器级脱敏策略导出，避免普通站点账号触发 `column_masking_policy` 权限错误；导出工具即使返回成功码，若仍报告错误也会停止打包。此模式不适用于依赖数据库脱敏策略的站点。
 
 - v0.1.4：支持 LDNMP 的数据库容器，宿主机无需单独安装 `mysqldump`；兼容容器内 MySQL/MariaDB 导出与导入工具。数据库导出失败不会生成备份包，恢复前先检查客户端和数据库连接。
-- 自动匹配 `DB_HOST` 同名的 Docker 容器（LDNMP 通常为 `mysql`）。容器自定义名称与 `DB_HOST` 不一致时，可使用 `SITEBAK_DB_CONTAINER=容器名 kk`；不使用容器的站点继续使用宿主机客户端。
+- 自动匹配 `DB_HOST` 同名的 Docker 容器（LDNMP 通常为 `mysql`）。容器自定义名称与 `DB_HOST` 不一致时，可使用 `SITEKIT_DB_CONTAINER=容器名 kk`；不使用容器的站点继续使用宿主机客户端。
 - 数据库兼容性已通过模拟 Docker/数据库命令的回归测试，包含实际文件打包和恢复；尚未在真实数据库服务器上完成端到端验证。
 
 - v0.1.3：菜单操作失败后保留错误信息，输入 `0` 返回上一级；更新下载或校验失败时保留原脚本。

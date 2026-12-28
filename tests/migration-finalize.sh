@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 export NO_COLOR=1
-source "$(dirname "$0")/../sitebak.sh"
+source "$(dirname "$0")/../sitekit.sh"
 
 fixture="$(mktemp -d)"
 trap 'status=$?; if ((status != 0)); then find "$fixture" -maxdepth 1 -type f -print -exec sed -n "1,160p" {} \; >&2; fi; rm -rf -- "$fixture"' EXIT

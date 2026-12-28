@@ -12,16 +12,16 @@ v0.1.2 起，快捷命令为 `kk`。已安装旧版的用户也请执行下方�
 ```bash
 (
   set -e
-  repo=hajimi2024/ldnmp-sitebak
+  repo=hajimi2024/ldnmp-sitekit
   api="https://api.github.com/repos/$repo"
   get() { curl -fsSL --connect-timeout 15 --max-time 120 --retry 1 --retry-delay 2 "$@"; }
-  ref=$(get -H 'Accept: application/vnd.github.sha' "$api/commits/main?sitebak_nocache=$(date +%s)")
+  ref=$(get -H 'Accept: application/vnd.github.sha' "$api/commits/main?sitekit_nocache=$(date +%s)")
   [[ $ref =~ ^[0-9a-f]{40}$ ]] || { echo '无法确认 GitHub 提交' >&2; exit 1; }
   tmp=$(mktemp)
   trap 'rm -f -- "$tmp"' EXIT
   get "https://raw.githubusercontent.com/$repo/$ref/install.sh" -o "$tmp" ||
     curl -fsSL --connect-timeout 15 --max-time 120 -H 'Accept: application/vnd.github.raw+json' "$api/contents/install.sh?ref=$ref" -o "$tmp"
-  grep -Fxq '# SiteBak installer end' "$tmp" && bash -n "$tmp" || { echo '安装器校验失败' >&2; exit 1; }
+  grep -Fxq '# SiteKit installer end' "$tmp" && bash -n "$tmp" || { echo '安装器校验失败' >&2; exit 1; }
   bash "$tmp" "$ref"
 )
 ```
@@ -64,14 +64,14 @@ rm -f /usr/local/bin/kk
 可以通过环境变量覆盖默认路径：
 
 ```bash
-SITEBAK_WEB_ROOT=/home/web kk
-SITEBAK_SITE_ROOT=/home/web/html kk
-SITEBAK_BACKUP_DIR=/home kk
+SITEKIT_WEB_ROOT=/home/web kk
+SITEKIT_SITE_ROOT=/home/web/html kk
+SITEKIT_BACKUP_DIR=/home kk
 NO_COLOR=1 kk
 ```
 
 默认 GitHub 更新地址：
 
 ```bash
-SITEBAK_UPDATE_URL=https://raw.githubusercontent.com/hajimi2024/ldnmp-sitebak/main/sitebak.sh
+SITEKIT_UPDATE_URL=https://raw.githubusercontent.com/hajimi2024/ldnmp-sitekit/main/sitekit.sh
 ```

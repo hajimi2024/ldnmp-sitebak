@@ -5,7 +5,7 @@ trap 'rm -rf -- "$fixture"' EXIT
 mkdir -p "$fixture/html/example.com" "$fixture/backups"
 touch "$fixture/html/example.com/wp-config.php" "$fixture/backups/example.com_20260914_100000.tar.gz"
 
-python3 - "$(dirname "$0")/../sitebak.sh" "$fixture" <<'PY'
+python3 - "$(dirname "$0")/../sitekit.sh" "$fixture" <<'PY'
 import errno
 import os
 import pty
@@ -58,8 +58,8 @@ def run(terminal=False, **changes):
     env = os.environ.copy()
     env.pop('NO_COLOR', None)
     env.update(TERM='xterm-256color', COLUMNS='80',
-               SITEBAK_SITE_ROOT=fixture + '/html', SITEBAK_BACKUP_DIR=fixture + '/backups',
-               SITEBAK_PUBLIC_IPV4='203.0.113.10')
+               SITEKIT_SITE_ROOT=fixture + '/html', SITEKIT_BACKUP_DIR=fixture + '/backups',
+               SITEKIT_PUBLIC_IPV4='203.0.113.10')
     env.update(changes)
     command = ['bash', '-c', script, 'color-test', source]
     if not terminal:
@@ -102,15 +102,15 @@ for number in ('0', '1', '2', '3', '4', '5', '6', '7', '00'):
 for label in ['版本：', '备份目录：', '快照目录：', '日志目录：', '备注：']:
     assert '\x1b[1;33m' + label + '\x1b[1;92m' in colored
 assert '\x1b[1;33m当前服务器：\x1b[1;35m' in colored
-assert '版本：v 0.7.75\n' in plain
-for value in ['v 0.7.75', fixture + '/backups', '/home/sitebak-logs', 'snapshot']:
+assert '版本：v 0.8.0\n' in plain
+for value in ['v 0.8.0', fixture + '/backups', '/home/sitekit-logs', 'snapshot']:
     assert '\x1b[1;92m' + value + '\x1b[0m' in colored
 assert '\x1b[1;92m' + fixture + '/html' + '\x1b[0m' not in colored
 assert '\x1b[1;35m@' in colored
 assert '-' * 51 in plain
 assert '\x1b[1;96m    操作\x1b[0m' in colored
 assert '\x1b[1;96m                         站点导入\x1b[0m' in colored
-project_url = 'https://github.com/hajimi2024/ldnmp-sitebak'
+project_url = 'https://github.com/hajimi2024/ldnmp-sitekit'
 assert '\x1b[1;33mGitHub：\x1b[0;96m' in colored
 assert ('\x1b[0;96m\x1b[24m\x1b]8;;' + project_url + '\x1b\\' + project_url
         + '\x1b]8;;\x1b\\\x1b[0m') in colored
@@ -121,7 +121,7 @@ for code, message in [('96', '[INFO] Reading files'),
     assert '\x1b[0;' + code + 'm' + message + '\x1b[0m' in colored
 divider_count = colored.count('\x1b[1;96m' + '-' * 38 + '\x1b[0m\n')
 assert divider_count >= 2 and divider_count % 2 == 0
-assert '\x1b[1;96m        单站备份恢复工具\x1b[0m\n' in colored
+assert '\x1b[1;96m       WordPress 站点管理工具\x1b[0m\n' in colored
 assert '\x1b[1;96m请输入你的选择：\x1b[1;92m\x1b[0m' in colored
 assert '\x1b[1;96m请输入 \x1b[1;92myes\x1b[1;96m 确认删除：\x1b[1;92m\x1b[0m' in colored
 assert ('\x1b[0;31m🚨 警告：即将为 \x1b[1;92m< new.example >'
@@ -150,7 +150,7 @@ for right in ['2.  备份单个站点', '4.  恢复单个站点', '6.  删除旧
     row = next(line for line in lines if right in line)
     assert width(row[:row.index(right)]) == 40, row
 narrow = ansi.sub('', run(terminal=True, COLUMNS='32'))
-assert '\nLDNMP\n----------------\n单站备份恢复工具\n----------------\n' in narrow
+assert '\nSiteKit\n----------------\n站点管理工具\n----------------\n' in narrow
 assert '1.  列出 WordPress 站点\n2.  备份单个站点' in narrow
 assert '2.  备份单个站点\n\n3.  查看备份文件' in narrow
 assert '7.  站点导入 📁' in narrow

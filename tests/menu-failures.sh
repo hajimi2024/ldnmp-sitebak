@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-source "$(dirname "$0")/../sitebak.sh"
+source "$(dirname "$0")/../sitekit.sh"
 project="$(cd "$(dirname "$0")/.." && pwd)"
 fixture="$(mktemp -d)"
 trap 'rm -rf -- "$fixture"' EXIT
 clear_screen() { :; }
 need_root() { :; }
-missing_dependency() { need_cmd sitebak_nonexistent_test_command; touch "$fixture/continued"; }
+missing_dependency() { need_cmd sitekit_nonexistent_test_command; touch "$fixture/continued"; }
 run_menu_action missing_dependency < <(printf 'x\n0\n') > "$fixture/output" 2>&1
 [[ ! -e "$fixture/continued" ]]
 grep -q '无效的输入！' "$fixture/output"
@@ -24,7 +24,7 @@ wait "$menu_pid"
 [[ $(< "$INSTALL_PATH") == 'old script' ]]
 curl() {
   local output
-  if [[ " $* " == *'https://api.github.com/repos/hajimi2024/ldnmp-sitebak/commits/main?'* ]]; then
+  if [[ " $* " == *'https://api.github.com/repos/hajimi2024/ldnmp-sitekit/commits/main?'* ]]; then
     printf 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n'
     return 0
   fi
@@ -39,7 +39,7 @@ run_menu_action update_self < <(printf '0\n') >> "$fixture/output" 2>&1
 curl() {
   local output
   printf '%s\n' "$@" >> "$fixture/curl-args"
-  if [[ " $* " == *'https://api.github.com/repos/hajimi2024/ldnmp-sitebak/commits/main?'* ]]; then
+  if [[ " $* " == *'https://api.github.com/repos/hajimi2024/ldnmp-sitekit/commits/main?'* ]]; then
     printf 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n'
     return 0
   fi
@@ -47,14 +47,14 @@ curl() {
     if [[ $1 == -o ]]; then output=$2; break; fi
     shift
   done
-  cp "$project/sitebak.sh" "$output"
+  cp "$project/sitekit.sh" "$output"
 }
 : > "$fixture/curl-args"
 run_menu_action update_self < <(printf '0\n') >> "$fixture/output" 2>&1
 [[ -x "$INSTALL_PATH" ]]
 grep -Fxq "VERSION=\"$VERSION\"" "$INSTALL_PATH"
-grep -Eq 'commits/main\?sitebak_nocache=[0-9]+' "$fixture/curl-args"
-grep -q 'raw.githubusercontent.com/hajimi2024/ldnmp-sitebak/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/sitebak.sh' "$fixture/curl-args"
+grep -Eq 'commits/main\?sitekit_nocache=[0-9]+' "$fixture/curl-args"
+grep -q 'raw.githubusercontent.com/hajimi2024/ldnmp-sitekit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/sitekit.sh' "$fixture/curl-args"
 grep -Fq "版本 $VERSION" "$fixture/output"
 
 exec() { printf '%s\n' "$1" > "$fixture/reloaded"; }

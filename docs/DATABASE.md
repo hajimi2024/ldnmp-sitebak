@@ -10,7 +10,7 @@ LDNMP 常见配置是 `DB_HOST=mysql`，脚本会自动使用同名、正在运�
 容器名与 `DB_HOST` 不同时，显式指定数据库所在的容器：
 
 ```bash
-SITEBAK_DB_CONTAINER=my-database kk
+SITEKIT_DB_CONTAINER=my-database kk
 ```
 
 该变量表示数据库服务器本身所在的容器。脚本会在容器内通过 TCP 连接 `127.0.0.1` 和配置的端口。
@@ -36,7 +36,7 @@ v0.1.5 会通过客户端帮助信息探测 `masking_policies` 选项。支持�
 本地验证：
 
 ```bash
-bash -n sitebak.sh
+bash -n sitekit.sh
 bash tests/discovery.sh
 bash tests/menu-failures.sh
 bash tests/database-backend.sh

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 export NO_COLOR=1 TERM=dumb COLUMNS=46
-source "$(dirname "$0")/../sitebak.sh"
+source "$(dirname "$0")/../sitekit.sh"
 
 fixture="$(mktemp -d)"
 trap 'rm -rf -- "$fixture"' EXIT
@@ -48,7 +48,7 @@ grep -Fq '进度=100%；站点导入及 WordPress 收尾全部完成。' "$MIGRA
 ) > "$fixture/narrow-output"
 grep -Fq '[>>>>>>......]  50% 处理中' "$fixture/narrow-output"
 
-python3 - "$(dirname "$0")/../sitebak.sh" <<'PY'
+python3 - "$(dirname "$0")/../sitekit.sh" <<'PY'
 import os
 import pty
 import re
@@ -114,7 +114,7 @@ assert '100% 阶段8/8：站点配置与目标网址校验完成' in stage_lines
 PY
 
 if (
-  source "$(dirname "$0")/../sitebak.sh"
+  source "$(dirname "$0")/../sitekit.sh"
   MIGRATION_STAGE_INDEX=1
   MIGRATION_STAGE_PERCENT=50
   MIGRATION_STAGE_ACTIVE=yes
@@ -124,7 +124,7 @@ if (
   exit 1
 fi
 
-python3 - "$(dirname "$0")/../sitebak.sh" <<'PY'
+python3 - "$(dirname "$0")/../sitekit.sh" <<'PY'
 import os
 import pty
 import re

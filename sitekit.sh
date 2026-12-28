@@ -2,18 +2,21 @@
 
 set -Eeuo pipefail
 
-VERSION="0.7.75"
-APP_NAME="LDNMP 单站备份恢复工具"
+VERSION="0.8.0"
+APP_NAME="LDNMP WordPress 站点管理工具"
 
-WEB_ROOT="${SITEBAK_WEB_ROOT:-/home/web}"
-SITE_ROOT="${SITEBAK_SITE_ROOT:-$WEB_ROOT/html}"
-BACKUP_DIR="${SITEBAK_BACKUP_DIR:-/home}"
-INSTALL_PATH="${SITEBAK_INSTALL_PATH:-/usr/local/bin/kk}"
-UPDATE_URL="${SITEBAK_UPDATE_URL:-https://raw.githubusercontent.com/hajimi2024/ldnmp-sitebak/main/sitebak.sh}"
-PROJECT_URL="https://github.com/hajimi2024/ldnmp-sitebak"
-MIGRATION_LOG_DIR="${SITEBAK_MIGRATION_LOG_DIR:-/home/sitebak-logs}"
-MIGRATION_LEGACY_LOG_DIR="${SITEBAK_LEGACY_MIGRATION_LOG_DIR:-/var/log/sitebak}"
-MIGRATION_TMP_ROOT="${SITEBAK_MIGRATION_TMP_ROOT:-/tmp}"
+WEB_ROOT="${SITEKIT_WEB_ROOT:-${SITEBAK_WEB_ROOT:-/home/web}}"
+SITE_ROOT="${SITEKIT_SITE_ROOT:-${SITEBAK_SITE_ROOT:-$WEB_ROOT/html}}"
+BACKUP_DIR="${SITEKIT_BACKUP_DIR:-${SITEBAK_BACKUP_DIR:-/home}}"
+INSTALL_PATH="${SITEKIT_INSTALL_PATH:-${SITEBAK_INSTALL_PATH:-/usr/local/bin/kk}}"
+UPDATE_URL="${SITEKIT_UPDATE_URL:-${SITEBAK_UPDATE_URL:-https://raw.githubusercontent.com/hajimi2024/ldnmp-sitekit/main/sitekit.sh}}"
+if [[ "$UPDATE_URL" == https://raw.githubusercontent.com/hajimi2024/ldnmp-sitebak/main/sitebak.sh ]]; then
+  UPDATE_URL=https://raw.githubusercontent.com/hajimi2024/ldnmp-sitekit/main/sitekit.sh
+fi
+PROJECT_URL="https://github.com/hajimi2024/ldnmp-sitekit"
+MIGRATION_LOG_DIR="${SITEKIT_MIGRATION_LOG_DIR:-${SITEBAK_MIGRATION_LOG_DIR:-/home/sitekit-logs}}"
+MIGRATION_LEGACY_LOG_DIR="${SITEKIT_LEGACY_MIGRATION_LOG_DIR:-${SITEBAK_LEGACY_MIGRATION_LOG_DIR:-/var/log/sitebak}}"
+MIGRATION_TMP_ROOT="${SITEKIT_MIGRATION_TMP_ROOT:-${SITEBAK_MIGRATION_TMP_ROOT:-/tmp}}"
 MIGRATION_LOG_FILE=''
 MIGRATION_LOG_STAMP=''
 MIGRATION_LOG_OPERATION=''
@@ -479,9 +482,8 @@ show_recent_migration_log() {
   if [[ "$MIGRATION_LEGACY_LOG_DIR" != "$MIGRATION_LOG_DIR" && -d "$MIGRATION_LEGACY_LOG_DIR" ]]; then
     log_dirs+=("$MIGRATION_LEGACY_LOG_DIR")
   fi
-  if [[ ! -d "$MIGRATION_LOG_DIR" && ! -d "$MIGRATION_LEGACY_LOG_DIR" ]]; then
-    warn '尚无操作日志。'
-    return 0
+  if [[ "$MIGRATION_LOG_DIR" == /home/sitekit-logs && "$MIGRATION_LEGACY_LOG_DIR" != /home/sitebak-logs ]]; then
+    log_dirs+=(/home/sitebak-logs)
   fi
   for log_dir in "${log_dirs[@]}"; do
     [[ -d "$log_dir" ]] || continue
@@ -739,17 +741,17 @@ header() {
   printf '\n%s' "$BOLD"
   if (( $(terminal_columns) >= 38 )); then
     cat <<'EOF'
- _      ____   _   _   __  __   ____
-| |    |  _ \ | \ | | |  \/  | |  _ \
-| |    | | | ||  \| | | |\/| | | |_) |
-| |___ | |_| || |\  | | |  | | |  __/
-|_____||____/ |_| \_| |_|  |_| |_|
+      ____  _ _       _  ___ _
+     / ___|(_) |_ ___| |/ (_) |_
+     \\___ \\| | __/ _ \\ ' /| | __|
+      ___) | | ||  __/ . \\| | |_
+     |____/|_|\\__\\___|_|\\_\\_|\\__|
 EOF
     printf '%s%s%s\n' "$BOLD" '--------------------------------------' "$RESET"
-    printf '%s        单站备份恢复工具%s\n' "$BOLD" "$RESET"
+    printf '%s       WordPress 站点管理工具%s\n' "$BOLD" "$RESET"
     printf '%s%s%s\n' "$BOLD" '--------------------------------------' "$RESET"
   else
-    printf 'LDNMP\n%s----------------\n单站备份恢复工具\n----------------%s\n' "$BOLD" "$RESET"
+    printf 'SiteKit\n%s----------------\n站点管理工具\n----------------%s\n' "$BOLD" "$RESET"
   fi
   printf '\n%s版本：%sv %s%s\n' "$NUMBER" "$GREEN" "$VERSION" "$RESET"
   printf '%s备份目录：%s%s%s\n' "$NUMBER" "$GREEN" "$BACKUP_DIR" "$RESET"
@@ -1119,7 +1121,7 @@ read_db_config_file() {
 prepare_db_client() {
   local operation="$1" host="$DB_HOST" port='' binary state
   local candidates=()
-  DB_CONTAINER="${SITEBAK_DB_CONTAINER:-}"
+  DB_CONTAINER="${SITEKIT_DB_CONTAINER:-${SITEBAK_DB_CONTAINER:-}}"
   DB_CLIENT=''
   DB_CONNECT_ARGS=()
   case "$operation" in
@@ -1174,7 +1176,7 @@ prepare_db_client() {
   fi
   if [[ -z "$DB_CLIENT" ]]; then
     err "未找到可用的数据库工具：${candidates[*]}。"
-    err "数据库位置：${DB_CONTAINER:-$host}。LDNMP 请确认 mysql 容器已运行；自定义容器可设置 SITEBAK_DB_CONTAINER。"
+    err "数据库位置：${DB_CONTAINER:-$host}。LDNMP 请确认 mysql 容器已运行；自定义容器可设置 SITEKIT_DB_CONTAINER。"
     return 1
   fi
   local backend="${DB_CONTAINER:-本机}|$DB_CLIENT"
@@ -1262,7 +1264,7 @@ write_manifest() {
 
   cat >"$file" <<EOF
 {
-  "tool": "sitebak",
+  "tool": "sitekit",
   "version": "$(json_escape "$VERSION")",
   "archive_type": "$archive_type",
   "snapshot_reason": "$snapshot_reason",
@@ -1322,7 +1324,7 @@ backup_site() (
   archive="$BACKUP_DIR/${domain}_${timestamp}.tar.gz"
   [[ "$archive_type" != snapshot ]] || archive="$BACKUP_DIR/${domain}_snapshot_${timestamp}.tar.gz"
   [[ ! -e "$archive" ]] || { err "同名备份已存在，请稍后重试。"; return 1; }
-  tmp="$(mktemp -d "/tmp/sitebak.${domain}.XXXXXX")"
+  tmp="$(mktemp -d "/tmp/sitekit.${domain}.XXXXXX")"
 
   trap 'rm -rf -- "$tmp"; [[ -z "$partial" ]] || rm -f -- "$partial"' EXIT
 
@@ -1370,17 +1372,17 @@ backup_site() (
 
   write_manifest "$tmp/manifest.json" "$domain" "$created_at" "$dir" "$DB_NAME" "$nginx_count" "$cert_count" "$archive_type" "$snapshot_reason"
   cat >"$tmp/restore-notes.txt" <<EOF
-此备份由 sitebak 生成。
+此备份由 SiteKit 生成。
 
 恢复建议：
 1. 优先在同样的 LDNMP 环境中恢复。
 2. 同域名恢复通常不需要修改 WordPress 设置。
 3. 商业插件授权是否保持激活取决于插件厂商。
-4. 恢复前 sitebak 会询问是否创建当前站点快照。
+4. 恢复前 SiteKit 会询问是否创建当前站点快照。
 EOF
 
   info "正在生成压缩包：$archive"
-  partial="$(mktemp "$BACKUP_DIR/.sitebak.${domain}.XXXXXX")"
+  partial="$(mktemp "$BACKUP_DIR/.sitekit.${domain}.XXXXXX")"
   tar -C "$tmp" -czf "$partial" .
   ln "$partial" "$archive"
   ok "${label}完成：$archive"
@@ -1717,7 +1719,7 @@ inspect_migration_archive() {
   source_site_dir_record="$(manifest_string_once "$manifest" site_dir)" || return 1
   db_name="$(manifest_string_once "$manifest" db_name)" || return 1
   source_db_host="$(manifest_string_once "$manifest" db_host)" || return 1
-  [[ "$tool" == sitebak && -n "$version" && -n "$created_at" && -n "$source_site_dir_record" && -n "$source_db_host" && "$archive_type" == backup ]] || { err '所选文件不是 SiteBak 普通备份。'; return 1; }
+  [[ ( "$tool" == sitekit || "$tool" == sitebak ) && -n "$version" && -n "$created_at" && -n "$source_site_dir_record" && -n "$source_db_host" && "$archive_type" == backup ]] || { err '所选文件不是 SiteKit 普通备份。'; return 1; }
   valid_domain "$MIGRATION_SOURCE_DOMAIN" || { err "备份包源域名不合法：$MIGRATION_SOURCE_DOMAIN"; return 1; }
   [[ "$db_name" =~ ^[A-Za-z0-9_-]+$ ]] || { err '备份包数据库名称不合法。'; return 1; }
   if [[ "${archive##*/}" =~ ^(.+)_[0-9]{8}_[0-9]{6}\.tar\.gz$ ]]; then
@@ -1882,7 +1884,7 @@ verify_empty_target_database() {
 }
 
 wait_for_empty_target_database() {
-  local initial_wait="${SITEBAK_DB_READY_INITIAL_WAIT:-5}" interval="${SITEBAK_DB_READY_INTERVAL:-3}" max_retries="${SITEBAK_DB_READY_RETRIES:-10}" retry=0
+  local initial_wait="${SITEKIT_DB_READY_INITIAL_WAIT:-${SITEBAK_DB_READY_INITIAL_WAIT:-5}}" interval="${SITEKIT_DB_READY_INTERVAL:-${SITEBAK_DB_READY_INTERVAL:-3}}" max_retries="${SITEKIT_DB_READY_RETRIES:-${SITEBAK_DB_READY_RETRIES:-10}}" retry=0
   local domain_label="${GREEN}< ${MIGRATION_SOURCE_DOMAIN:-目标站点} >${RESET}"
   migration_stage_status "正在等待同域名目标数据库就绪：${domain_label}"
   sleep "$initial_wait"
@@ -2125,9 +2127,10 @@ valid_ipv4() {
 
 get_public_ipv4() {
   local value endpoint
-  if [[ -n "${SITEBAK_PUBLIC_IPV4:-}" ]]; then
-    value="${SITEBAK_PUBLIC_IPV4//[[:space:]]/}"
-    valid_ipv4 "$value" || { err 'SITEBAK_PUBLIC_IPV4 不是合法的 IPv4 地址。'; return 1; }
+  local override="${SITEKIT_PUBLIC_IPV4:-${SITEBAK_PUBLIC_IPV4:-}}"
+  if [[ -n "$override" ]]; then
+    value="${override//[[:space:]]/}"
+    valid_ipv4 "$value" || { err 'SITEKIT_PUBLIC_IPV4 不是合法的 IPv4 地址。'; return 1; }
     printf '%s' "$value"
     return 0
   fi
@@ -2222,7 +2225,7 @@ run_kejilion_wordpress_create() {
   KJ_WEB_NONINTERACTIVE=1 "$command_path" wp "$domain" 2>&1 |
     while IFS= read -r line || [[ -n "$line" ]]; do
       printf '%s\n' "$line" >> "$output_file"
-      # 科技 Lion 的原生进度只写入受限临时文件；阶段 2 由 SiteBak 单独维护一条进度行。
+      # 科技 Lion 的原生进度只写入受限临时文件；阶段 2 由 SiteKit 单独维护一条进度行。
     done
   status="${PIPESTATUS[0]}"
   set -e
@@ -2501,8 +2504,8 @@ wp_cli_docker() {
 
 wp_cli_database_probe() {
   [[ "$WPCLI_RUN_USER" =~ ^[0-9]+:[0-9]+$ && "${WPCLI_RUN_USER%%:*}" != 0 ]] || return 1
-  SITEBAK_CHECK_DB_HOST="$DB_HOST" SITEBAK_CHECK_DB_USER="$DB_USER" \
-    SITEBAK_CHECK_DB_PASSWORD="$DB_PASSWORD" SITEBAK_CHECK_DB_NAME="$DB_NAME" \
+  SITEKIT_CHECK_DB_HOST="$DB_HOST" SITEKIT_CHECK_DB_USER="$DB_USER" \
+    SITEKIT_CHECK_DB_PASSWORD="$DB_PASSWORD" SITEKIT_CHECK_DB_NAME="$DB_NAME" \
     docker run --rm \
       --network "$WPCLI_NETWORK" \
       --user "$WPCLI_RUN_USER" \
@@ -2511,16 +2514,16 @@ wp_cli_database_probe() {
       --read-only \
       --tmpfs /tmp:rw,noexec,nosuid,size=64m \
       -e HOME=/tmp \
-      -e SITEBAK_CHECK_DB_HOST -e SITEBAK_CHECK_DB_USER \
-      -e SITEBAK_CHECK_DB_PASSWORD -e SITEBAK_CHECK_DB_NAME \
+      -e SITEKIT_CHECK_DB_HOST -e SITEKIT_CHECK_DB_USER \
+      -e SITEKIT_CHECK_DB_PASSWORD -e SITEKIT_CHECK_DB_NAME \
       --mount "type=bind,source=${WPCLI_TARGET_ROOT},target=${WPCLI_WORKDIR}" \
       --workdir "$WPCLI_WORKDIR" \
       --entrypoint php "$WPCLI_IMAGE" -r '
-        $host = getenv("SITEBAK_CHECK_DB_HOST"); $port = 3306;
+        $host = getenv("SITEKIT_CHECK_DB_HOST"); $port = 3306;
         if (preg_match("/^(.*):([0-9]+)$/", $host, $m)) { $host = $m[1]; $port = (int) $m[2]; }
         mysqli_report(MYSQLI_REPORT_OFF);
-        $db = @new mysqli($host, getenv("SITEBAK_CHECK_DB_USER"), getenv("SITEBAK_CHECK_DB_PASSWORD"), "", $port);
-        if ($db->connect_errno || !$db->select_db(getenv("SITEBAK_CHECK_DB_NAME")) || !$db->query("SELECT 1")) exit(1);
+        $db = @new mysqli($host, getenv("SITEKIT_CHECK_DB_USER"), getenv("SITEKIT_CHECK_DB_PASSWORD"), "", $port);
+        if ($db->connect_errno || !$db->select_db(getenv("SITEKIT_CHECK_DB_NAME")) || !$db->query("SELECT 1")) exit(1);
       '
 }
 
@@ -2592,7 +2595,7 @@ run_wp_search_replace() {
   local common=(--skip-plugins --skip-themes search-replace "$old" "$new" --all-tables-with-prefix --skip-columns=guid --precise)
   [[ "$regex_mode" != yes ]] || common+=(--regex --regex-delimiter='#')
   mkdir -p -- "$MIGRATION_TMP_ROOT" || return 1
-  stderr_file="$(mktemp "$MIGRATION_TMP_ROOT/sitebak-wpcli.XXXXXX")" || return 1
+  stderr_file="$(mktemp "$MIGRATION_TMP_ROOT/sitekit-wpcli.XXXXXX")" || return 1
   migration_log INFO "域名替换 dry-run；旧值=$old；新值=$new；正则=$regex_mode；固定跳过列=guid"
   if run_wp_cli "${common[@]}" --dry-run >/dev/null 2>"$stderr_file"; then
     status=0
@@ -2614,7 +2617,7 @@ run_wp_search_replace() {
   ((status == 0)) || return "$status"
   migration_log INFO "域名替换 dry-run 通过；旧值=$old；新值=$new"
   migration_log INFO "域名替换正式执行；旧值=$old；新值=$new；正则=$regex_mode；固定跳过列=guid"
-  stderr_file="$(mktemp "$MIGRATION_TMP_ROOT/sitebak-wpcli.XXXXXX")" || return 1
+  stderr_file="$(mktemp "$MIGRATION_TMP_ROOT/sitekit-wpcli.XXXXXX")" || return 1
   if run_wp_cli "${common[@]}" >/dev/null 2>"$stderr_file"; then
     status=0
   else
@@ -2770,7 +2773,7 @@ finalize_wordpress_migration() {
       migration_log INFO "WordPress $option 已是目标网址，跳过重复修改。"
       return 0
     fi
-    stderr_file="$(mktemp "$MIGRATION_TMP_ROOT/sitebak-wpcli.XXXXXX")" || return 1
+    stderr_file="$(mktemp "$MIGRATION_TMP_ROOT/sitekit-wpcli.XXXXXX")" || return 1
     if run_wp_cli --skip-plugins --skip-themes option update "$option" "$target" >/dev/null 2>"$stderr_file"; then
       rm -f -- "$stderr_file"
       return 0
@@ -2865,7 +2868,7 @@ restore_site() (
   local tmp manifest domain db_name target_dir component count snapshot_choice payload wp_config target_wp_config target_wp_root
   local archive_type archive_kind_value archive_domain source_db_name source_prefix target_scheme target_url
   local source_db_user source_db_password source_db_host target_exists=no locked_identity='' post_file_identity='' server_identity server_username archive_sha256
-  tmp="$(mktemp -d "/tmp/sitebak.restore.XXXXXX")"
+  tmp="$(mktemp -d "/tmp/sitekit.restore.XXXXXX")"
   trap 'rm -rf -- "$tmp"' EXIT
 
   extract_safe_tar "$archive" "$tmp" '备份包' no || return 1
@@ -2877,7 +2880,7 @@ restore_site() (
   archive_type="$(manifest_string_once "$manifest" archive_type)" || return 1
   domain="$(manifest_string_once "$manifest" domain)" || return 1
   db_name="$(manifest_string_once "$manifest" db_name)" || return 1
-  [[ "$(manifest_string_once "$manifest" tool)" == sitebak ]] || { err '所选文件不是 SiteBak 备份。'; return 1; }
+  [[ "$(manifest_string_once "$manifest" tool)" =~ ^(sitekit|sitebak)$ ]] || { err '所选文件不是 SiteKit 备份。'; return 1; }
   if [[ "$expected_type" == snapshot ]]; then
     [[ "$archive_type" == snapshot ]] || { err '所选文件不是新版完整快照。'; return 1; }
   else
@@ -3156,39 +3159,26 @@ run_menu_action() {
 }
 
 # 安装器和 kk 均可独立运行。两处下载函数由 tests/update-download.sh 比对。
-download_sitebak() {
+download_sitekit() {
   local url="$1" file="$2" commit="${3:-}" attempt detail
-  local repo='hajimi2024/ldnmp-sitebak'
+  local repo='hajimi2024/ldnmp-sitekit'
   local -a options=(-fsSL --connect-timeout 15 --max-time 120)
-  if [[ "$url" != "https://raw.githubusercontent.com/$repo/main/sitebak.sh" ]]; then
+  if [[ "$url" != "https://raw.githubusercontent.com/$repo/main/sitekit.sh" ]]; then
     curl "${options[@]}" "$url" -o "$file" || return 1
-    validate_sitebak "$file" || { printf '%s[ERROR] 自定义地址返回的脚本无效。%s\n' "$BLUE" "$RESET" >&2; return 1; }
+    validate_sitekit "$file" || { printf '%s[ERROR] 自定义地址返回的脚本无效。%s\n' "$BLUE" "$RESET" >&2; return 1; }
     return 0
   fi
 
   if [[ -z "$commit" ]]; then
     commit="$(curl "${options[@]}" --retry 1 --retry-delay 2 -H 'Accept: application/vnd.github.sha' \
-      "https://api.github.com/repos/$repo/commits/main?sitebak_nocache=$(date +%s)")" || commit=''
+      "https://api.github.com/repos/$repo/commits/main?sitekit_nocache=$(date +%s)")" || commit=''
   fi
   if [[ ! "$commit" =~ ^[0-9a-f]{40}$ ]]; then
     printf '%s[ERROR] 无法确认 GitHub main 最新提交，已停止下载。%s\n' "$BLUE" "$RESET" >&2
     return 1
   fi
 
-  # 过渡版本通过同一仓库的 API 查找更名后的入口。优先使用 SiteKit。
-  local http_code
-  http_code="$(curl "${options[@]}" -H 'Accept: application/vnd.github.raw+json' \
-    "https://api.github.com/repos/$repo/contents/sitekit.sh?ref=$commit" \
-    -w '%{http_code}' -o "$file" 2>/dev/null)" || http_code=
-  if [[ "$http_code" == 200 ]]; then
-    if grep -Fxq '  main "$@"' "$file" && validate_sitebak "$file" && grep -Fxq 'APP_NAME="LDNMP WordPress 站点管理工具"' "$file"; then
-      return 0
-    fi
-    printf '%s[ERROR] SiteKit 脚本校验失败，已保留原文件。%s\n' "$BLUE" "$RESET" >&2
-    return 1
-  fi
-  # API 暂不可用时仍可通过原有 Raw 通道下载同一提交中的旧版，禁止跨提交回退。
-  url="https://raw.githubusercontent.com/$repo/$commit/sitebak.sh"
+  url="https://raw.githubusercontent.com/$repo/$commit/sitekit.sh"
   for attempt in 1 2 3; do
     case "$attempt" in
       2)
@@ -3197,13 +3187,13 @@ download_sitebak() {
         ;;
       3)
         printf '%s[INFO] 正在切换至 GitHub API 备用通道。%s\n' "$BLUE" "$RESET" >&2
-        url="https://api.github.com/repos/$repo/contents/sitebak.sh?ref=$commit"
+        url="https://api.github.com/repos/$repo/contents/sitekit.sh?ref=$commit"
         options+=(-H 'Accept: application/vnd.github.raw+json')
         ;;
     esac
     : > "$file" || return 1
     if detail="$(curl "${options[@]}" "$url" -o "$file" 2>&1)"; then
-      if grep -Fxq '  main "$@"' "$file" && validate_sitebak "$file"; then
+      if grep -Fxq '  main "$@"' "$file" && validate_sitekit "$file"; then
         return 0
       fi
       detail='脚本内容校验失败'
@@ -3213,9 +3203,10 @@ download_sitebak() {
   return 1
 }
 
-validate_sitebak() {
+validate_sitekit() {
   [[ -s "$1" ]] &&
-    grep -Eq '^APP_NAME="LDNMP (单站备份恢复工具|WordPress 站点管理工具)"$' "$1" &&
+    grep -Fxq '  main "$@"' "$1" &&
+    grep -q '^APP_NAME="LDNMP WordPress 站点管理工具"$' "$1" &&
     grep -Eq '^VERSION="[0-9]+\.[0-9]+\.[0-9]+"$' "$1" &&
     bash -n "$1" 2>/dev/null
 }
@@ -3226,7 +3217,7 @@ update_self() {
   info "正在从 GitHub 更新脚本..."
   local tmp downloaded_version
   tmp="$(mktemp)" || return 1
-  if ! download_sitebak "$UPDATE_URL" "$tmp"; then
+  if ! download_sitekit "$UPDATE_URL" "$tmp"; then
     rm -f "$tmp"
     return 1
   fi
@@ -3384,7 +3375,7 @@ migration_preflight() (
   fi
 
   [[ -d "$MIGRATION_TMP_ROOT" ]] || { err "迁移临时目录根路径不存在：$MIGRATION_TMP_ROOT"; migration_log ERROR '迁移临时目录根路径不存在。'; return 1; }
-  tmp="$(mktemp -d "$MIGRATION_TMP_ROOT/sitebak.migrate.XXXXXX")"
+  tmp="$(mktemp -d "$MIGRATION_TMP_ROOT/sitekit.migrate.XXXXXX")"
   chmod 0700 "$tmp"
   if [[ "$mode" == keep-domain ]]; then migration_start=$SECONDS; fi
   migration_stage_begin '备份包检查与安全解压'
@@ -3648,14 +3639,15 @@ $APP_NAME v$VERSION
   kk update
 
 环境变量：
-  SITEBAK_WEB_ROOT       默认 /home/web
-  SITEBAK_SITE_ROOT      默认 /home/web/html
-  SITEBAK_BACKUP_DIR     默认 /home
-  SITEBAK_UPDATE_URL     默认 GitHub raw 地址
-  SITEBAK_DB_CONTAINER   可选，指定数据库容器名称
-  SITEBAK_MIGRATION_LOG_DIR  默认 /home/sitebak-logs
-  SITEBAK_MIGRATION_TMP_ROOT 默认 /tmp
+  SITEKIT_WEB_ROOT       默认 /home/web
+  SITEKIT_SITE_ROOT      默认 /home/web/html
+  SITEKIT_BACKUP_DIR     默认 /home
+  SITEKIT_UPDATE_URL     默认 GitHub raw 地址
+  SITEKIT_DB_CONTAINER   可选，指定数据库容器名称
+  SITEKIT_MIGRATION_LOG_DIR  默认 /home/sitekit-logs
+  SITEKIT_MIGRATION_TMP_ROOT 默认 /tmp
   NO_COLOR              设置后关闭彩色输出
+  旧版 SITEBAK_ 变量仍可使用，同名非空 SITEKIT_ 变量优先。
 EOF
   if [[ -t 1 ]]; then printf '%s' "$RESET"; fi
 }

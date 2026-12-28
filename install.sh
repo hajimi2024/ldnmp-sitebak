@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-INSTALL_PATH="${SITEBAK_INSTALL_PATH:-/usr/local/bin/kk}"
-DOWNLOAD_URL="${SITEBAK_UPDATE_URL:-https://raw.githubusercontent.com/hajimi2024/ldnmp-sitebak/main/sitebak.sh}"
+INSTALL_PATH="${SITEKIT_INSTALL_PATH:-${SITEBAK_INSTALL_PATH:-/usr/local/bin/kk}}"
+DOWNLOAD_URL="${SITEKIT_UPDATE_URL:-${SITEBAK_UPDATE_URL:-https://raw.githubusercontent.com/hajimi2024/ldnmp-sitekit/main/sitekit.sh}}"
+if [[ "$DOWNLOAD_URL" == https://raw.githubusercontent.com/hajimi2024/ldnmp-sitebak/main/sitebak.sh ]]; then
+  DOWNLOAD_URL=https://raw.githubusercontent.com/hajimi2024/ldnmp-sitekit/main/sitekit.sh
+fi
 download=''
 staged=''
 BLUE=''
@@ -41,39 +44,26 @@ for dependency in curl bash grep date sleep mktemp install mv rm; do
 done
 
 # 安装器和 kk 均可独立运行。两处下载函数由 tests/update-download.sh 比对。
-download_sitebak() {
+download_sitekit() {
   local url="$1" file="$2" commit="${3:-}" attempt detail
-  local repo='hajimi2024/ldnmp-sitebak'
+  local repo='hajimi2024/ldnmp-sitekit'
   local -a options=(-fsSL --connect-timeout 15 --max-time 120)
-  if [[ "$url" != "https://raw.githubusercontent.com/$repo/main/sitebak.sh" ]]; then
+  if [[ "$url" != "https://raw.githubusercontent.com/$repo/main/sitekit.sh" ]]; then
     curl "${options[@]}" "$url" -o "$file" || return 1
-    validate_sitebak "$file" || { printf '%s[ERROR] 自定义地址返回的脚本无效。%s\n' "$BLUE" "$RESET" >&2; return 1; }
+    validate_sitekit "$file" || { printf '%s[ERROR] 自定义地址返回的脚本无效。%s\n' "$BLUE" "$RESET" >&2; return 1; }
     return 0
   fi
 
   if [[ -z "$commit" ]]; then
     commit="$(curl "${options[@]}" --retry 1 --retry-delay 2 -H 'Accept: application/vnd.github.sha' \
-      "https://api.github.com/repos/$repo/commits/main?sitebak_nocache=$(date +%s)")" || commit=''
+      "https://api.github.com/repos/$repo/commits/main?sitekit_nocache=$(date +%s)")" || commit=''
   fi
   if [[ ! "$commit" =~ ^[0-9a-f]{40}$ ]]; then
     printf '%s[ERROR] 无法确认 GitHub main 最新提交，已停止下载。%s\n' "$BLUE" "$RESET" >&2
     return 1
   fi
 
-  # 过渡版本通过同一仓库的 API 查找更名后的入口。优先使用 SiteKit。
-  local http_code
-  http_code="$(curl "${options[@]}" -H 'Accept: application/vnd.github.raw+json' \
-    "https://api.github.com/repos/$repo/contents/sitekit.sh?ref=$commit" \
-    -w '%{http_code}' -o "$file" 2>/dev/null)" || http_code=
-  if [[ "$http_code" == 200 ]]; then
-    if grep -Fxq '  main "$@"' "$file" && validate_sitebak "$file" && grep -Fxq 'APP_NAME="LDNMP WordPress 站点管理工具"' "$file"; then
-      return 0
-    fi
-    printf '%s[ERROR] SiteKit 脚本校验失败，已保留原文件。%s\n' "$BLUE" "$RESET" >&2
-    return 1
-  fi
-  # API 暂不可用时仍可通过原有 Raw 通道下载同一提交中的旧版，禁止跨提交回退。
-  url="https://raw.githubusercontent.com/$repo/$commit/sitebak.sh"
+  url="https://raw.githubusercontent.com/$repo/$commit/sitekit.sh"
   for attempt in 1 2 3; do
     case "$attempt" in
       2)
@@ -82,13 +72,13 @@ download_sitebak() {
         ;;
       3)
         printf '%s[INFO] 正在切换至 GitHub API 备用通道。%s\n' "$BLUE" "$RESET" >&2
-        url="https://api.github.com/repos/$repo/contents/sitebak.sh?ref=$commit"
+        url="https://api.github.com/repos/$repo/contents/sitekit.sh?ref=$commit"
         options+=(-H 'Accept: application/vnd.github.raw+json')
         ;;
     esac
     : > "$file" || return 1
     if detail="$(curl "${options[@]}" "$url" -o "$file" 2>&1)"; then
-      if grep -Fxq '  main "$@"' "$file" && validate_sitebak "$file"; then
+      if grep -Fxq '  main "$@"' "$file" && validate_sitekit "$file"; then
         return 0
       fi
       detail='脚本内容校验失败'
@@ -98,16 +88,17 @@ download_sitebak() {
   return 1
 }
 
-validate_sitebak() {
+validate_sitekit() {
   [[ -s "$1" ]] &&
-    grep -Eq '^APP_NAME="LDNMP (单站备份恢复工具|WordPress 站点管理工具)"$' "$1" &&
+    grep -Fxq '  main "$@"' "$1" &&
+    grep -q '^APP_NAME="LDNMP WordPress 站点管理工具"$' "$1" &&
     grep -Eq '^VERSION="[0-9]+\.[0-9]+\.[0-9]+"$' "$1" &&
     bash -n "$1" 2>/dev/null
 }
 # 下载函数结束
 
 download="$(mktemp)"
-download_sitebak "$DOWNLOAD_URL" "$download" "${1:-}"
+download_sitekit "$DOWNLOAD_URL" "$download" "${1:-}"
 
 # Replace the installed command only after download and validation succeed.
 staged="$(mktemp "${INSTALL_PATH}.XXXXXX")"
@@ -115,3 +106,4 @@ install -m 0755 "$download" "$staged"
 mv -f -- "$staged" "$INSTALL_PATH"
 [[ -x "$INSTALL_PATH" ]]
 # SiteBak installer end
+# SiteKit installer end

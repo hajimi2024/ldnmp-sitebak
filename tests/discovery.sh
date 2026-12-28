@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-source "$(dirname "$0")/../sitebak.sh"
+source "$(dirname "$0")/../sitekit.sh"
 tmp="$(mktemp -d)"
 trap 'rm -rf -- "$tmp"' EXIT
 SITE_ROOT="$tmp/html"
@@ -33,13 +33,13 @@ for columns in 80 30; do
 done
 python3 - "$tmp" <<'PY'
 import pathlib, re, sys, unicodedata
-banner = r''' _      ____   _   _   __  __   ____
-| |    |  _ \ | \ | | |  \/  | |  _ \
-| |    | | | ||  \| | | |\/| | | |_) |
-| |___ | |_| || |\  | | |  | | |  __/
-|_____||____/ |_| \_| |_|  |_| |_|'''.splitlines()
-for columns, expected in [(80, banner + ['-' * 38, '        单站备份恢复工具', '-' * 38]),
-                          (30, ['LDNMP', '-' * 16, '单站备份恢复工具', '-' * 16])]:
+banner = r'''      ____  _ _       _  ___ _
+     / ___|(_) |_ ___| |/ (_) |_
+     \\___ \\| | __/ _ \\ ' /| | __|
+      ___) | | ||  __/ . \\| | |_
+     |____/|_|\\__\\___|_|\\_\\_|\\__|'''.splitlines()
+for columns, expected in [(80, banner + ['-' * 38, '       WordPress 站点管理工具', '-' * 38]),
+                          (30, ['SiteKit', '-' * 16, '站点管理工具', '-' * 16])]:
     output = pathlib.Path(sys.argv[1], f'header-{columns}').read_text()
     lines = re.sub(r'\x1b\[[0-9;]*m', '', output).lstrip('\n').splitlines()
     assert lines[:len(expected)] == expected, lines

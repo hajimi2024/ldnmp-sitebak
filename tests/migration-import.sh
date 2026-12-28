@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 export NO_COLOR=1
-export SITEBAK_PUBLIC_IPV4=203.0.113.10
-export SITEBAK_DB_READY_INITIAL_WAIT=0
-export SITEBAK_DB_READY_INTERVAL=0
-export SITEBAK_DB_READY_RETRIES=0
-source "$(dirname "$0")/../sitebak.sh"
+export SITEKIT_PUBLIC_IPV4=203.0.113.10
+export SITEKIT_DB_READY_INITIAL_WAIT=0
+export SITEKIT_DB_READY_INTERVAL=0
+export SITEKIT_DB_READY_RETRIES=0
+source "$(dirname "$0")/../sitekit.sh"
 
 fixture="$(mktemp -d)"
 trap 'rm -rf -- "$fixture"' EXIT
@@ -397,7 +397,7 @@ BADNGINX
   [[ ! -e "$AUTO_CALL_FILE" && ! -s "${NGINX_CONF_DIRS[0]}/auto.example.conf" ]]
 )
 
-# DNS cancellation happens after safe inspection but before k, and SiteBak temporary files are removed.
+# DNS cancellation happens after safe inspection but before k, and SiteKit temporary files are removed.
 start_case keep-dns-cancel
 create_source_backup cancelkeep.example nested cancel_source_db
 rm -f -- "$AUTO_CALL_FILE"
@@ -429,11 +429,11 @@ fi
 start_case keep-invalid-ip
 create_source_backup invalidip.example nested invalid_source_db
 rm -f -- "$AUTO_CALL_FILE"
-SITEBAK_PUBLIC_IPV4=not-an-ip
+SITEKIT_PUBLIC_IPV4=not-an-ip
 expect_failure migration_preflight keep-domain < <(printf '%s\n' 1 yes)
 grep -Fq '不是合法的 IPv4 地址' "$fixture/failure-output"
 [[ ! -e "$AUTO_CALL_FILE" ]]
-SITEBAK_PUBLIC_IPV4=203.0.113.10
+SITEKIT_PUBLIC_IPV4=203.0.113.10
 
 # Private, CGNAT and failed public IPv4 lookups stop before k is called.
 for invalid_ipv4 in 10.0.0.1 172.16.0.1 192.168.1.1 100.64.0.1; do
@@ -442,7 +442,7 @@ done
 start_case keep-ip-query-failure
 create_source_backup noip.example nested noip_source_db
 rm -f -- "$AUTO_CALL_FILE"
-unset SITEBAK_PUBLIC_IPV4
+unset SITEKIT_PUBLIC_IPV4
 ip() { printf '1.1.1.1 via 10.0.0.1 dev eth0 src 10.0.0.2\n'; }
 curl() { return 22; }
 expect_failure migration_preflight keep-domain < <(printf '%s\n' 1)
@@ -454,7 +454,7 @@ ip() { printf '1.1.1.1 via 198.51.100.1 dev eth0 src 198.51.100.8\n'; }
 curl() { printf 'curl-must-not-run\n' >> "$fixture/curl-called"; return 22; }
 [[ $(get_public_ipv4) == 198.51.100.8 ]]
 [[ ! -e "$fixture/curl-called" ]]
-SITEBAK_PUBLIC_IPV4=203.0.113.10
+SITEKIT_PUBLIC_IPV4=203.0.113.10
 
 # Partial same-domain resources are rejected without running k.
 start_case keep-partial

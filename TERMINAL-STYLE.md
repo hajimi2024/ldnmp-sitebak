@@ -1,8 +1,8 @@
-# SiteBak 终端配色与排版规范
+# SiteKit 终端配色与排版规范
 
-[返回 README](README.md) · [主脚本](sitebak.sh) · [安装器](install.sh)
+[返回 README](README.md) · [主脚本](sitekit.sh) · [安装器](install.sh)
 
-适用于 SiteBak 的菜单、选择页、确认页和任务输出。以 v0.7.74 为基准。后续修改界面时，同步更新本规范与对应测试。README 中带版本号的历史记录仅描述当时的界面。
+适用于 SiteKit 的菜单、选择页、确认页和任务输出。以 v0.8.0 为基准。后续修改界面时，同步更新本规范与对应测试。README 中带版本号的历史记录仅描述当时的界面。
 
 ## 1. 文字与颜色
 
@@ -32,7 +32,7 @@
 
 | 位置 | 宽度与规则 |
 | --- | --- |
-| LDNMP 标识与副标题 | 终端至少 38 列时使用五行标识和 38 格亮青粗线。更窄时使用简版标识和 16 格线 |
+| SiteKit 标识与副标题 | 终端至少 38 列时使用五行标识和 38 格亮青粗线。更窄时使用简版标识和 16 格线 |
 | 主菜单“操作”上下、双列区结束处 | 最多 56 格，至少给终端右侧留 1 格。“操作”左缩进 4 格 |
 | 主菜单底部 | “站点导入”“更新脚本”“退出”下方的三条线统一为 15 格 |
 | 站点导入子菜单 | 标题上下及返回区上方三条线等宽。双列用 58 格，与右栏末尾齐平。单列用终端宽度减 1 |
@@ -106,7 +106,7 @@
 从仓库根目录运行以下检查。
 
 ```bash
-bash -n sitebak.sh && bash -n install.sh
+bash -n sitekit.sh && bash -n install.sh
 for test in menu-layout colors input-readline menu-screen migration-terminal; do
   bash "tests/$test.sh" || break
 done

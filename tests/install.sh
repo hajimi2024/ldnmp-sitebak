@@ -4,12 +4,12 @@ set -Eeuo pipefail
 project="$(cd "$(dirname "$0")/.." && pwd)"
 fixture="$(mktemp -d)"
 trap 'rm -rf -- "$fixture"' EXIT
-export INSTALL_FIXTURE_SOURCE="$project/sitebak.sh"
-export SITEBAK_INSTALL_PATH="$fixture/kk"
+export INSTALL_FIXTURE_SOURCE="$project/sitekit.sh"
+export SITEKIT_INSTALL_PATH="$fixture/kk"
 export MOCK_DOWNLOAD=ok
 curl() {
   local output='' args="$*"
-  if [[ " $* " == *'https://api.github.com/repos/hajimi2024/ldnmp-sitebak/commits/main?'* ]]; then
+  if [[ " $* " == *'https://api.github.com/repos/hajimi2024/ldnmp-sitekit/commits/main?'* ]]; then
     printf 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n'
     return 0
   fi
@@ -38,16 +38,16 @@ command_text="$(sed -n '/^($/,/^)$/p' "$project/README.md")"
 [[ -n "$command_text" ]]
 for mode in bootstrap-failure failure empty invalid wrong-file bad-destination fallback ok; do
   export MOCK_DOWNLOAD="$mode"
-  export SITEBAK_INSTALL_PATH="$fixture/kk"
-  printf 'old script\n' > "$SITEBAK_INSTALL_PATH"
-  [[ $mode != bad-destination ]] || export SITEBAK_INSTALL_PATH="$fixture/missing/kk"
+  export SITEKIT_INSTALL_PATH="$fixture/kk"
+  printf 'old script\n' > "$SITEKIT_INSTALL_PATH"
+  [[ $mode != bad-destination ]] || export SITEKIT_INSTALL_PATH="$fixture/missing/kk"
   set +e
   bash -c "$command_text" > "$fixture/output" 2>&1
   status=$?
   set -e
   if [[ $mode == ok || $mode == fallback ]]; then
-    [[ $status == 0 && -x "$SITEBAK_INSTALL_PATH" ]]
-    cmp "$INSTALL_FIXTURE_SOURCE" "$SITEBAK_INSTALL_PATH"
+    [[ $status == 0 && -x "$SITEKIT_INSTALL_PATH" ]]
+    cmp "$INSTALL_FIXTURE_SOURCE" "$SITEKIT_INSTALL_PATH"
     grep -q '安装成功' "$fixture/output"
     ! grep -q '安装失败' "$fixture/output"
   else
@@ -60,7 +60,7 @@ for mode in bootstrap-failure failure empty invalid wrong-file bad-destination f
 done
 
 # In an interactive terminal, the separated result line uses bold yellow.
-export SITEBAK_INSTALL_PATH="$fixture/kk"
+export SITEKIT_INSTALL_PATH="$fixture/kk"
 python3 - "$command_text" "$fixture" <<'PY'
 import errno
 import os

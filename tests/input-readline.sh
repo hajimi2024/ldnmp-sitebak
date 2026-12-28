@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-python3 - "$(dirname "$0")/../sitebak.sh" <<'PY'
+python3 - "$(dirname "$0")/../sitekit.sh" <<'PY'
 import errno
 import os
 import pty

@@ -8,7 +8,7 @@ def run(script, width, locale='C.UTF-8'):
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 30, width, 0, 0))
     # Deliberately stale COLUMNS. The actual PTY width takes priority.
-    proc = subprocess.Popen(['bash', '-c', 'source ./sitebak.sh; ' + script],
+    proc = subprocess.Popen(['bash', '-c', 'source ./sitekit.sh; ' + script],
                             stdin=subprocess.DEVNULL, stdout=slave, stderr=slave,
                             env=dict(os.environ, TERM='xterm', LC_ALL=locale, COLUMNS='160'))
     os.close(slave)

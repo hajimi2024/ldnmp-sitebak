@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-source "$(dirname "$0")/../sitebak.sh"
+source "$(dirname "$0")/../sitekit.sh"
 fixture="$(mktemp -d)"
 trap 'rm -rf -- "$fixture"' EXIT
 SITE_ROOT="$fixture/html"
@@ -76,6 +76,10 @@ gzip -dc "$fixture/payload/database/fixture_db.sql.gz" | grep -q "SELECT 'B';"
 
 # A snapshot restore can protect the current state without recursive restores.
 stamp=20260912_100200
+# Roll back a legacy snapshot, then roll back the new protective snapshot.
+sed -i 's/"tool": "sitekit"/"tool": "sitebak"/' "$fixture/payload/manifest.json"
+grep -Fq '"tool": "sitebak"' "$fixture/payload/manifest.json"
+tar -czf "$snapshot" -C "$fixture/payload" .
 restore_site "$snapshot" snapshot < <(printf 'yes\n\n') > "$fixture/rollback.log" 2>&1
 assert_state B
 mapfile -t snapshots < <(list_backups_for_domain example.com snapshot)
@@ -155,7 +159,7 @@ delete_backup_menu snapshots < <(printf '1\nno\n') > "$fixture/cancel-delete.log
 [[ $(list_backups_for_domain example.com snapshots | wc -l) == 3 ]]
 delete_backup_menu snapshots < <(printf '1\nyes\n') > "$fixture/delete.log" 2>&1
 [[ $(list_backups_for_domain example.com snapshots | wc -l) == 2 ]]
-[[ -z $(find "$BACKUP_DIR" -name '.sitebak.*' -print -quit) ]]
+[[ -z $(find "$BACKUP_DIR" -name '.sitekit.*' -print -quit) ]]
 
 # A target configuration changed after yes must stop before file or database writes.
 state C
