@@ -121,7 +121,7 @@ for code, message in [('96', '[INFO] Reading files'),
     assert '\x1b[0;' + code + 'm' + message + '\x1b[0m' in colored
 divider_count = colored.count('\x1b[1;96m' + '-' * 38 + '\x1b[0m\n')
 assert divider_count >= 2 and divider_count % 2 == 0
-assert '\x1b[1;96m       WordPress 站点管理工具\x1b[0m\n' in colored
+assert '\x1b[1;96m        单站备份恢复工具\x1b[0m\n' in colored
 assert '\x1b[1;96m请输入你的选择：\x1b[1;92m\x1b[0m' in colored
 assert '\x1b[1;96m请输入 \x1b[1;92myes\x1b[1;96m 确认删除：\x1b[1;92m\x1b[0m' in colored
 assert ('\x1b[0;31m🚨 警告：即将为 \x1b[1;92m< new.example >'
@@ -150,7 +150,7 @@ for right in ['2.  备份单个站点', '4.  恢复单个站点', '6.  删除旧
     row = next(line for line in lines if right in line)
     assert width(row[:row.index(right)]) == 40, row
 narrow = ansi.sub('', run(terminal=True, COLUMNS='32'))
-assert '\nSiteKit\n----------------\n站点管理工具\n----------------\n' in narrow
+assert '\nLDNMP\n----------------\n单站备份恢复工具\n----------------\n' in narrow
 assert '1.  列出 WordPress 站点\n2.  备份单个站点' in narrow
 assert '2.  备份单个站点\n\n3.  查看备份文件' in narrow
 assert '7.  站点导入 📁' in narrow

@@ -741,17 +741,17 @@ header() {
   printf '\n%s' "$BOLD"
   if (( $(terminal_columns) >= 38 )); then
     cat <<'EOF'
-      ____  _ _       _  ___ _
-     / ___|(_) |_ ___| |/ (_) |_
-     \\___ \\| | __/ _ \\ ' /| | __|
-      ___) | | ||  __/ . \\| | |_
-     |____/|_|\\__\\___|_|\\_\\_|\\__|
+ _      ____   _   _   __  __   ____
+| |    |  _ \ | \ | | |  \/  | |  _ \
+| |    | | | ||  \| | | |\/| | | |_) |
+| |___ | |_| || |\  | | |  | | |  __/
+|_____||____/ |_| \_| |_|  |_| |_|
 EOF
     printf '%s%s%s\n' "$BOLD" '--------------------------------------' "$RESET"
-    printf '%s       WordPress 站点管理工具%s\n' "$BOLD" "$RESET"
+    printf '%s        单站备份恢复工具%s\n' "$BOLD" "$RESET"
     printf '%s%s%s\n' "$BOLD" '--------------------------------------' "$RESET"
   else
-    printf 'SiteKit\n%s----------------\n站点管理工具\n----------------%s\n' "$BOLD" "$RESET"
+    printf 'LDNMP\n%s----------------\n单站备份恢复工具\n----------------%s\n' "$BOLD" "$RESET"
   fi
   printf '\n%s版本：%sv %s%s\n' "$NUMBER" "$GREEN" "$VERSION" "$RESET"
   printf '%s备份目录：%s%s%s\n' "$NUMBER" "$GREEN" "$BACKUP_DIR" "$RESET"
