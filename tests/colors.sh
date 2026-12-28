@@ -102,8 +102,8 @@ for number in ('0', '1', '2', '3', '4', '5', '6', '7', '00'):
 for label in ['版本：', '备份目录：', '快照目录：', '日志目录：', '备注：']:
     assert '\x1b[1;33m' + label + '\x1b[1;92m' in colored
 assert '\x1b[1;33m当前服务器：\x1b[1;35m' in colored
-assert '版本：v 0.8.0\n' in plain
-for value in ['v 0.8.0', fixture + '/backups', '/home/sitekit-logs', 'snapshot']:
+assert '版本：v 0.8.1\n' in plain
+for value in ['v 0.8.1', fixture + '/backups', '/home/sitekit-logs', 'snapshot']:
     assert '\x1b[1;92m' + value + '\x1b[0m' in colored
 assert '\x1b[1;92m' + fixture + '/html' + '\x1b[0m' not in colored
 assert '\x1b[1;35m@' in colored
@@ -115,6 +115,7 @@ assert '\x1b[1;33mGitHub：\x1b[0;96m' in colored
 assert ('\x1b[0;96m\x1b[24m\x1b]8;;' + project_url + '\x1b\\' + project_url
         + '\x1b]8;;\x1b\\\x1b[0m') in colored
 assert project_url in plain
+assert '【OK】 Completed' in plain and '[OK]' not in plain
 assert '\x1b[0;96m  -  \x1b[1;33m备注：' in colored
 for code, message in [('96', '[INFO] Reading files'),
                       ('33', '[WARN] Overwrite confirmation'), ('31', '[ERROR] Failed')]:
@@ -130,14 +131,14 @@ assert ('\x1b[1;96m\n已选择目标站点 \x1b[1;92m< new.example >'
         '\x1b[1;96m 请输入完整域名确认：') in colored
 assert '\x1b[1;96m请输入目标站点编号或域名：\x1b[1;92m' in colored
 assert '\x1b[1;92m（空站点）\x1b[0m' in colored
-assert '\x1b[1;92m[OK] Completed\x1b[0m' in colored
-assert '\x1b[1;92m[OK] ✅ 已验证目标站点 < new.example > 为空站点，允许继续导入。\x1b[0m' in colored
+assert '\x1b[1;96m【\x1b[1;92mOK\x1b[1;96m】 \x1b[1;92mCompleted\x1b[0m' in colored
+assert '\x1b[1;96m【\x1b[1;92mOK\x1b[1;96m】 \x1b[1;92m✅ 已验证目标站点 < new.example > 为空站点，允许继续导入。\x1b[0m' in colored
 assert set(re.findall(r'\x1b\[((?:\d+;)*(?:32|92))m', colored)) == {'1;92'}
 assert ('\x1b[1;96m请将 \x1b[1;92m< keep.example >\x1b[1;96m 的 DNS 解析到当前服务器。\x1b[0m'
         in colored)
 assert ('\x1b[1;33m当前服务器：\x1b[1;35m@test-vps 2c4g\x1b[0m  '
         '\x1b[1;33mIPv4：\x1b[1;35m203.0.113.10\x1b[0m') in colored
-assert '确认解析已完成，继续导入 \x1b[1;92m【 yes 】\x1b[1;96m： ' in colored
+assert '确认解析已完成，继续导入 【 \x1b[1;92myes\x1b[1;96m 】： ' in colored
 assert '其他输入取消本次导入。' not in colored
 assert run(terminal=True, NO_COLOR='1') == plain
 assert run(terminal=True, TERM='dumb') == plain

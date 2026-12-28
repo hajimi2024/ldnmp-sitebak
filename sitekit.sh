@@ -2,7 +2,7 @@
 
 set -Eeuo pipefail
 
-VERSION="0.8.0"
+VERSION="0.8.1"
 APP_NAME="LDNMP WordPress 站点管理工具"
 
 WEB_ROOT="${SITEKIT_WEB_ROOT:-${SITEBAK_WEB_ROOT:-/home/web}}"
@@ -100,7 +100,7 @@ terminal_link() {
 }
 
 info() { migration_progress_break_line; printf '%s[INFO] %s%s\n' "$BLUE" "$*" "$RESET"; }
-ok() { migration_progress_break_line; printf '%s[OK] %s%s\n' "$GREEN" "$*" "$RESET"; }
+ok() { migration_progress_break_line; printf '%s【%sOK%s】 %s%s%s\n' "$BOLD" "$GREEN" "$BOLD" "$GREEN" "$*" "$RESET"; }
 warn() { migration_progress_break_line; printf '%s[WARN] %s%s\n' "$YELLOW" "$*" "$RESET"; }
 err() {
   migration_progress_break_line
@@ -2167,7 +2167,7 @@ confirm_keep_domain_dns() {
   printf '%s请将 %s< %s >%s 的 DNS 解析到当前服务器。%s\n\n' "$BOLD" "$GREEN" "$domain" "$BOLD" "$RESET"
   printf '%s当前服务器：%s%s%s  %sIPv4：%s%s%s\n' "$NUMBER" "$PURPLE" "$server_label" "$RESET" "$NUMBER" "$PURPLE" "$public_ipv4" "$RESET"
   render_return_section adaptive
-  ui_highlight_prompt '确认解析已完成，继续导入 【 yes 】： ' '【 yes 】'
+  ui_confirm_prompt '确认解析已完成，继续导入 【 yes 】： '
   ui_read confirmation || return "$DNS_MENU_CANCEL"
   case "$confirmation" in
     yes|'') return 0 ;;

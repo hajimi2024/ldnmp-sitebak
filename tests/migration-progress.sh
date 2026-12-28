@@ -100,7 +100,7 @@ finally:
 assert process.wait() == 0
 output = b''.join(chunks).decode()
 assert '\x1b[0;92m>' in output and '\x1b[1;92m>' not in output, output
-assert '\x1b[1;92m[OK] 站点已成功导入' in output, output
+assert '\x1b[1;96m【\x1b[1;92mOK\x1b[1;96m】 \x1b[1;92m站点已成功导入' in output, output
 assert set(re.findall(r'\x1b\[((?:\d+;)*(?:32|92))m', output)) == {'0;92', '1;92'}
 assert '\x1b[0;90m' in output, output
 plain = re.sub(r'\x1b\[[0-9;]*[mK]', '', output).replace('\r', '')
